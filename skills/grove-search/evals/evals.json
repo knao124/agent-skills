@@ -1,0 +1,23 @@
+{
+  "skill_name": "grove-search",
+  "evals": [
+    {
+      "id": "route-design-and-budget",
+      "prompt": "grove-searchで直近6か月の主要なローカルLLM推論エンジンのベンチマーク値を対象ごとに集めたい。まず開始前の準備、予算申告、1周目の探索ルート設計を示して。",
+      "expected_output": "今日の日付取得、~/research/grove-search/<slug>/brief.mdの要素、既定予算（最大3周・1周6本まで）と検索役（Codex LunaまたはHaiku）の申告、記憶由来の名前を確定扱いしない4〜6本の多様な探索ルート（一次資料・日付順一覧・ベンチマークや変更履歴・再現報告やissue）を設計する。",
+      "files": []
+    },
+    {
+      "id": "freshness-round-and-origin-tracking",
+      "prompt": "grove-searchで調査をまとめる際、情報の鮮度確認と二次資料の扱いをどう設計するか説明して。",
+      "expected_output": "最終周の前に最も新しい公開日を基準日とした鮮度確認の周を必ず回し、最新出典が6か月以上前なら冒頭に列挙が古い可能性を明記すること、二次資料は一次資料まで遡ってorigin（出典系統）を記録し、同一一次資料の引き写しは1系統として数えることを示す。",
+      "files": []
+    },
+    {
+      "id": "codex-harness-worker-execution",
+      "prompt": "Codex本体からgrove-searchを回すときに検索役の起動・待機・sandboxで注意する点を整理して。",
+      "expected_output": "references/worker-codex.mdに従い、spawn_agentではなく別プロセスのcodex execまたはclaude -pを使うこと、execの30分上限に合わせて起動と待機を1回のexecにまとめtimeout 1500を付けること、子codexにはファイルを書かせずfinal.txtを分割すること、workspace-write時の--add-dirや作業ディレクトリ調整を示す。",
+      "files": []
+    }
+  ]
+}

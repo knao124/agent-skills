@@ -1,0 +1,42 @@
+[
+  {
+    "query": "ローカルLLMの推論エンジンがなぜ条件別に分化するのか、木で深く調べて洞察まで出して",
+    "should_trigger": true
+  },
+  {
+    "query": "grove-insight で半導体サプライチェーンの構造変化を本質から理論的に分析して",
+    "should_trigger": true
+  },
+  {
+    "query": "思索モードで仮説を立てて検証まで行い、理解の深いレポートを作って",
+    "should_trigger": true
+  },
+  {
+    "query": "この市場がなぜ二極化しているのか、軽く30周回して熟考したリサーチをして",
+    "should_trigger": true
+  },
+  {
+    "query": "サブエージェント6本で、反証も含めて理論的に因果構造を検証してほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "最新のオープンウェイトLLMのベンチマーク一覧を一次資料つきで短時間に集めて",
+    "should_trigger": false
+  },
+  {
+    "query": "Python 3.13のリリース日を1回検索して教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "Kubernetesについて全く知らないので入門向けの全体像をざっくり教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "このPRの差分をレビューして不具合がないか確認して",
+    "should_trigger": false
+  },
+  {
+    "query": "手元にあるPDFを精読ノートにまとめて",
+    "should_trigger": false
+  }
+]
