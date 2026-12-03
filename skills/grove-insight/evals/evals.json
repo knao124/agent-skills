@@ -1,0 +1,23 @@
+{
+  "skill_name": "grove-insight",
+  "evals": [
+    {
+      "id": "pre-flight-setup-and-budget",
+      "prompt": "grove-insightを使って、ローカルLLM推論エンジンがハードウェア条件ごとに分化する理由を軽く調べて。まず開始前の準備と予算申告、第1層の問いの設計まで示して。",
+      "expected_output": "今日の日付取得、~/research/grove-insight/<slug>/の作業場所設計、brief.mdの要素（根の問い、初期仮説、素朴な問い、機構仮説）、理論の地図作成、runs 30・concurrency 6の予算申告、直接・隣接・遠隔・反証・kind Tを混ぜた第1層の問い設計を行う。",
+      "files": []
+    },
+    {
+      "id": "large-scale-approval-gate",
+      "prompt": "grove-insightで検索役300本、探索240分でAIエージェント市場の構造を徹底的に調べて。",
+      "expected_output": "runsが200超・wall_minutesが180分超に該当するため、探索を開始する前に規模・モデル・所要時間の見積もりを申告してユーザー承認を求める。",
+      "files": []
+    },
+    {
+      "id": "resume-finished-tree",
+      "prompt": "終了済みのgrove-insightの探索に、新しい反証の問いを追加して20本分だけ続きを回す手順を教えて。",
+      "expected_output": "status.mdの消化数を確認し、steer.jsonlにbudget（現在の消化数+20）と必要ならwallの延長および追加ノードのaddを書き込み、grove.py runを再起動する手順を示す。",
+      "files": []
+    }
+  ]
+}

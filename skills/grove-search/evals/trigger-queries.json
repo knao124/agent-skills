@@ -1,0 +1,42 @@
+[
+  {
+    "query": "最新のオープンウェイトLLMの推論エンジンとベンチマーク値を一次資料つきで深く調べて",
+    "should_trigger": true
+  },
+  {
+    "query": "/grove-search で直近6か月のAIコーディングツールの料金と上限を対象ごとに集めて",
+    "should_trigger": true
+  },
+  {
+    "query": "普通の検索が浅いので、GitHubのissueや変更履歴まで掘り起こして最新の手法を全部洗って",
+    "should_trigger": true
+  },
+  {
+    "query": "この分野の最近の動きをディープリサーチで一次資料ベースにまとめて",
+    "should_trigger": true
+  },
+  {
+    "query": "ちゃんと検索して、公式仕様書とリリースノートから各モデルのコンテキスト長を表にして",
+    "should_trigger": true
+  },
+  {
+    "query": "なぜこの業界で価格競争が起きるのか、木で深く調べて理論的に洞察まで出して",
+    "should_trigger": false
+  },
+  {
+    "query": "PostgreSQL 17のリリース日を教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "Rustの所有権を初心者向けにわかりやすく解説して",
+    "should_trigger": false
+  },
+  {
+    "query": "このリポジトリ内のテストが落ちる原因をコードを読んで直して",
+    "should_trigger": false
+  },
+  {
+    "query": "今日のGoogleカレンダーの予定を一覧にして",
+    "should_trigger": false
+  }
+]

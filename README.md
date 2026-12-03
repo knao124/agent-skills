@@ -35,6 +35,8 @@ skills/
 | `gh-pr-period-list` | `gh` で指定期間の自分のPRをopen/merge日時ベースで一覧化する | GitHub PRを指定期間で一覧化、merge日時を含める、open日時またはmerge日時で検索するよう頼まれたとき |
 | `gh-pr-ja` | 日本語のPRタイトル・本文・diffコメントを作成、整理する | PR作成、PR本文の書き換え、レビューやインシデント文脈の追記、Files changed への日本語コメント追加を頼まれたとき |
 | `git-worktree-start` | code change 前に clean な git worktree と `codex/` branch を用意する | 実装・修正・refactor・ドキュメント更新など、ファイル変更を伴う作業やそれをPR化する作業を始めるとき |
+| `grove-insight` | 問いの木をAB-MCTS風の探索で深く伸ばし、集めた事実を抽象化・反証監査して一本の論とHTML/Markdown報告書に組み上げる | 木で深く調べて、洞察まで出して、理論的に、思索モードで、仮説を立てて検証まで、など深い洞察を伴うリサーチを頼まれたとき |
+| `grove-search` | 答えの所在を逆算した複数探索ルートで並列検索と鮮度確認を回し、一次資料つきの表・一覧・最新動向を整理する | 深く調べて、ディープリサーチ、最新の〇〇を全部洗って、〇〇の値を対象ごとに集めて、と一次資料ベースの調査を頼まれたとき |
 | `gws-calendar-agenda` | `gws` で指定期間の自分のGoogleカレンダー予定を取得し、日付・参加状態つきの表にまとめる | MCPなしでGoogleカレンダー予定を一覧化、参加状態つきで表にする、指定期間の予定をまとめるよう頼まれたとき |
 | `gcloud-repo-config` | repo ごとの `gcloud` named configuration を安全に初期設定、検証、利用する | repo 固有の `gcloud` named configuration、`.codex/gcloud.local.toml`、`CLOUDSDK_ACTIVE_CONFIG_NAME`、service account impersonation の設定や利用を頼まれたとき |
 | `issue-commander` | T3 Codeで親イシューの依存関係を整理し、役割ごとにモデルを割り当てて作業スレッドを調整する | 親イシューの司令塔、サブイシューの並行進行、担当スレッド間の引き継ぎや進捗確認を頼まれたとき |
@@ -62,6 +64,8 @@ gh skill preview knao124/agent-skills daily-task-plan
 gh skill preview knao124/agent-skills gh-pr-period-list
 gh skill preview knao124/agent-skills gh-pr-ja
 gh skill preview knao124/agent-skills git-worktree-start
+gh skill preview knao124/agent-skills grove-insight
+gh skill preview knao124/agent-skills grove-search
 gh skill preview knao124/agent-skills gws-calendar-agenda
 gh skill preview knao124/agent-skills gcloud-repo-config
 gh skill preview knao124/agent-skills issue-commander
@@ -87,6 +91,7 @@ gh skill install knao124/agent-skills daily-task-plan --agent codex --scope user
 gh skill install knao124/agent-skills gh-pr-period-list --agent codex --scope user
 gh skill install knao124/agent-skills gh-pr-ja --agent codex --scope user
 gh skill install knao124/agent-skills git-worktree-start --agent codex --scope user
+gh skill install knao124/agent-skills grove-search --agent codex --scope user
 gh skill install knao124/agent-skills gws-calendar-agenda --agent codex --scope user
 gh skill install knao124/agent-skills gcloud-repo-config --agent codex --scope user
 gh skill install knao124/agent-skills issue-commander --agent codex --scope user
@@ -108,6 +113,8 @@ gh skill install knao124/agent-skills gh-pr-ja --agent claude-code --scope user
 gh skill install knao124/agent-skills daily-task-plan --agent claude-code --scope user
 gh skill install knao124/agent-skills claude-worklog-summary --agent claude-code --scope user
 gh skill install knao124/agent-skills git-worktree-start --agent claude-code --scope user
+gh skill install knao124/agent-skills grove-insight --agent claude-code --scope user
+gh skill install knao124/agent-skills grove-search --agent claude-code --scope user
 gh skill install knao124/agent-skills issue-commander --agent claude-code --scope user
 ```
 
@@ -134,6 +141,15 @@ Codexで毎回適用する場合は、インストール後に`~/.codex/AGENTS.m
 ```
 
 `gh skill install`は既存のyomiyasuや`AGENTS.md`を自動で変更しない。元に戻す場合は、退避しておいたスキルと適用設定を復元する。
+
+### grove-insight / grove-search
+
+`grove-insight`と`grove-search`は、Holy Foxさんの[grove-deep-research](https://github.com/foxn2000/grove-deep-research/tree/c4763fd4bd393159e78324a87ae213f4003da4a0)をMITライセンスで取り込んだもの。著作権表示とライセンスは[skills/grove-insight/LICENSE](skills/grove-insight/LICENSE)と[skills/grove-search/LICENSE](skills/grove-search/LICENSE)に置く。
+
+- `grove-insight`はClaude Code向けで、`~/.claude/skills/grove-insight`に配置される前提でスクリプトを呼び出す。`gh skill install knao124/agent-skills grove-insight --agent claude-code --scope user`で導入するとそのまま動作する。
+- `grove-search`はClaude Code版とCodex版を1つのスキルに統合している。Claude Codeでは`references/worker-claude.md`、Codexでは`references/worker-codex.md`を参照する。
+- 検索役の既定はログイン済みのCodex CLIのLunaで、利用できない場合はClaude Haikuへ切り替えられる。`grove-insight`ではPython 3と、PDF照合用にmacOSの`swift`を使う。
+- `grove-insight`の執筆工程を最大限に使うには、文章規範スキル`yomiyasu`、`japanese-tech-writing-gen`、`cognitive-rhythm-writing`を別途`~/.claude/skills/`へ配置する。これら3本はこのrepositoryに含めない。
 
 ## Validate
 
