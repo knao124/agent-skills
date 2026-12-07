@@ -30,6 +30,7 @@ skills/
 | `codex-consult` | Codex CLIを相談役として呼び、Codex同士で明示回数の設計相談・レビュー・反論を行う | Codex同士で相談、別Codexに聞く、2往復/3往復レビューなど、実装せずセカンドオピニオンを求めるとき |
 | `codex-delegate` | 実装前にCodex同士で設計相談し、専用worktree上の実装役Codexへ作業委譲する | 実装役Codexに任せる、専用worktreeでCodexに実装させる、設計相談後に実装委譲するとき |
 | `codex-worklog-summary` | Codex local rollout log から作業時間と会話圧縮メモを折りたたみMarkdownで出力する | Codex作業ログ、Agent作業ログ、会話圧縮メモ、PRコメント用の作業時間メモ、rollout log要約を頼まれたとき |
+| `codex-workspace-delegate` | AntigravityやClaudeなどCodex以外のエージェントからGoogle Drive / Gmail / Slack / Notionを参照・操作するときに、T3 Codeの`delegate_task`でCodex（`gpt-6.2-sol`）へ委譲する | Google Drive・Gmail・Slack・Notionの検索、閲覧、下書き作成、アップロード、またはAntigravityグローバル憲章への委譲ルール設定を頼まれたとき |
 | `daily-report` | GitHub PR、Slack投稿、Googleカレンダー予定を統合してSlack投稿用の日報を作る | 日報作成、Slack/PR/Calendar統合、日付別コードブロック、Slack投稿用の箇条書き日報を頼まれたとき |
 | `daily-task-plan` | カレンダーとGitHubタスクからDocsの日報に一日の下書きを作り、記入した実績・メモをIssueとProjectへ反映する | 今日やること、日報への計画追記、日報からGitHubへの実績反映を頼まれたとき |
 | `gh-pr-period-list` | `gh` で指定期間の自分のPRをopen/merge日時ベースで一覧化する | GitHub PRを指定期間で一覧化、merge日時を含める、open日時またはmerge日時で検索するよう頼まれたとき |
@@ -59,6 +60,7 @@ gh skill preview knao124/agent-skills claude-worklog-summary
 gh skill preview knao124/agent-skills codex-consult
 gh skill preview knao124/agent-skills codex-delegate
 gh skill preview knao124/agent-skills codex-worklog-summary
+gh skill preview knao124/agent-skills codex-workspace-delegate
 gh skill preview knao124/agent-skills daily-report
 gh skill preview knao124/agent-skills daily-task-plan
 gh skill preview knao124/agent-skills gh-pr-period-list
@@ -112,6 +114,7 @@ Claude Codeのuser scopeに入れる例
 gh skill install knao124/agent-skills gh-pr-ja --agent claude-code --scope user
 gh skill install knao124/agent-skills daily-task-plan --agent claude-code --scope user
 gh skill install knao124/agent-skills claude-worklog-summary --agent claude-code --scope user
+gh skill install knao124/agent-skills codex-workspace-delegate --agent claude-code --scope user
 gh skill install knao124/agent-skills git-worktree-start --agent claude-code --scope user
 gh skill install knao124/agent-skills grove-insight --agent claude-code --scope user
 gh skill install knao124/agent-skills grove-search --agent claude-code --scope user
@@ -141,6 +144,14 @@ Codexで毎回適用する場合は、インストール後に`~/.codex/AGENTS.m
 ```
 
 `gh skill install`は既存のyomiyasuや`AGENTS.md`を自動で変更しない。元に戻す場合は、退避しておいたスキルと適用設定を復元する。
+
+### Antigravity グローバルルール（Drive / Gmail / Slack / Notion の委譲）
+
+Antigravity で全ワークスペース共通に Google Drive・Gmail・Slack・Notion の参照・操作を Codex（`gpt-6.2-sol`）へ委譲させる場合は、[skills/codex-workspace-delegate/assets/antigravity-global-rules.md](skills/codex-workspace-delegate/assets/antigravity-global-rules.md) の内容を `~/.gemini/config/GEMINI.md` へ配置する。T3 Code 経由の Antigravity を使う場合は、T3 側の Antigravity `config/GEMINI.md` からも同ファイルへシンボリックリンクを張る。
+
+```sh
+cp skills/codex-workspace-delegate/assets/antigravity-global-rules.md ~/.gemini/config/GEMINI.md
+```
 
 ### grove-insight / grove-search
 
