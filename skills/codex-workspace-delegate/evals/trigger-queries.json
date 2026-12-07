@@ -1,0 +1,82 @@
+[
+  {
+    "query": "トライアイズのGmailを検索して、該当するスレッドに返信の下書きを作っておいて",
+    "should_trigger": true
+  },
+  {
+    "query": "Google Driveの総務共有ドライブにフォルダを作って、この資料4点をアップロードして",
+    "should_trigger": true
+  },
+  {
+    "query": "Slackの最新スレッドを確認して、先方からの回答内容をまとめて",
+    "should_trigger": true
+  },
+  {
+    "query": "Notionにある議事録ページを探して、決定事項を抜き出してほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "Gmailの下書きを整理して、Driveフォルダのリンクを1本のメールにまとめて",
+    "should_trigger": true
+  },
+  {
+    "query": "AntigravityからDriveやGmail、Slack、Notionを見るときはsolに委譲するルールを適用して進めたい",
+    "should_trigger": true
+  },
+  {
+    "query": "Check the shared Google Drive folder and summarize the latest PDF proposal.",
+    "should_trigger": true
+  },
+  {
+    "query": "Search Slack and Notion for our onboarding checklist and list any gaps.",
+    "should_trigger": true
+  },
+  {
+    "query": "Ridge Bullのメールから請求書PDFを探して、Driveの経理フォルダに保存して",
+    "should_trigger": true
+  },
+  {
+    "query": "NotionのタスクDBを見て、今週期限のアイテムを教えて",
+    "should_trigger": true
+  },
+  {
+    "query": "このTypeScriptファイルの型エラーを修正してテストを通して",
+    "should_trigger": false
+  },
+  {
+    "query": "このPRの差分をレビューして改善点を挙げて",
+    "should_trigger": false
+  },
+  {
+    "query": "GitHubの親イシュー配下のサブイシューを並行で進める司令塔をやって",
+    "should_trigger": false
+  },
+  {
+    "query": "Codex同士で2往復だけ設計のセカンドオピニオンを相談して",
+    "should_trigger": false
+  },
+  {
+    "query": "ローカルのREADME.mdの日本語を推敲して読みやすくして",
+    "should_trigger": false
+  },
+  {
+    "query": "新しいgit worktreeを切ってfeatureブランチを作成して",
+    "should_trigger": false
+  },
+  {
+    "query": "gcloudのnamed configurationをこのリポジトリ用に初期設定して",
+    "should_trigger": false
+  },
+  {
+    "query": "今週マージされた自分のGitHub PRを一覧にして",
+    "should_trigger": false
+  },
+  {
+    "query": "このローカルHTMLをknao124/publicに公開してURLを確認して",
+    "should_trigger": false
+  },
+  {
+    "query": "すでにCodexとして動いているときにローカルのPythonスクリプトをリファクタリングして",
+    "should_trigger": false
+  }
+]

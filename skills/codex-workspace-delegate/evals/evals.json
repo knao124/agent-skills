@@ -1,0 +1,23 @@
+{
+  "skill_name": "codex-workspace-delegate",
+  "evals": [
+    {
+      "id": "gmail-draft-and-drive-upload",
+      "prompt": "トライアイズのメールからバクラク関連の資料を見つけて、共有ドライブの総務フォルダにアップロードし、高橋さん宛ての転送下書きを1本にまとめて。",
+      "expected_output": "orchestrator_capabilitiesでcodexのgpt-6.2-solを確認したうえでdelegate_taskを使い、対象アカウントkobayashi@triis.co.jpのプロフィール確認とcodex_appsの非空link_id指定を明記して委譲する。メール送信は禁止し、DriveフォルダURL・格納ファイル・下書きの引用と添付有無を読み戻し検証してから報告する。",
+      "files": []
+    },
+    {
+      "id": "slack-and-notion-lookup",
+      "prompt": "Slackの案件チャンネルとNotionの議事録を確認して、未決事項を一覧にして。",
+      "expected_output": "ローカルCLIで詰まる前にdelegate_taskでcodexのgpt-6.2-solへ委譲し、対象ワークスペースとcodex_appsの非空link_id指定を明記する。参照のみとし、投稿やページ編集は行わずに取得結果を整理して報告する。",
+      "files": []
+    },
+    {
+      "id": "setup-antigravity-global-rule",
+      "prompt": "Antigravityのグローバル憲章に、Google Drive・Gmail・Slack・Notionの参照と操作をgpt-6.2-solへ委譲するルールを反映したい。",
+      "expected_output": "assets/antigravity-global-rules.mdの内容を基に~/.gemini/config/GEMINI.mdへ配置し、T3 Code経由のAntigravityを使う場合はT3側のconfig/GEMINI.mdからもシンボリックリンクで参照させる手順を示す。",
+      "files": []
+    }
+  ]
+}
