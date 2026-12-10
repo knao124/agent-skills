@@ -76,6 +76,7 @@ NOISE_PREFIXES = (
     'Context handoff (',
     'You are in a side chat beside the main thread',
     '[Historical user;',
+    'Update on pull request #',
 )
 
 USER_REQ_RE = re.compile(r'<user_request>(.*?)</user_request>', re.S)
