@@ -38,7 +38,7 @@ from pptx.util import Inches, Pt
 @dataclass
 class Issue:
     severity: str  # FAIL | WARN
-    rule: str      # L1-01 .. L1-06
+    rule: str      # L1-01 .. L1-08
     slide: int
     message: str
 
@@ -75,6 +75,47 @@ AMOUNT_RE = re.compile(r'\d+(?:,\d{3})*(?:\.\d+)?\s*(?:億円|百万円|万円|�
 # L1-06: Casual sentence endings inappropriate for external decks
 CASUAL_END_RE = re.compile(r'(?:である|だった|する|なる|できる|ない|いる|ある|れる|られる)[。.]?$')
 POLITE_END_RE = re.compile(r'(?:です|ます|ました|ません|ください|おります|いたします|ございます|いただけます)[。.]?$')
+
+# L1-08: KPI dashboard card slop detection (giant isolated metric values)
+KPI_VALUE_RE = re.compile(
+    r'^[+＋\-▲△¥$€]?\s*\d+(?:,\d{3})*(?:\.\d+)?'
+    r'(?:\s*(?:→|->|〜|~|–|-)\s*[+＋\-▲△¥$€]?\d+(?:,\d{3})*(?:\.\d+)?)?'
+    r'\s*(?:億円|百万円|万円|千円|円|億|万|倍|%|％|pt|ポイント|件|店|店舗|区画|社|名|人|年|ヶ月|ヵ月|か月|x|X)?$'
+)
+KPI_UNIT_HINT_RE = re.compile(r'億|万|円|倍|%|％|pt|ポイント|件|店|区画|社|名|人|→|->|¥|\$')
+NON_KPI_HEADER_RE = re.compile(r'^(?:20\d{2}年?|\d+\s*/\s*\d+|p\.\d+|Step\s*\d+|Phase\s*\d+|第\d+章)$', re.I)
+
+
+def max_paragraph_pt(p) -> float:
+    sizes: list[float] = []
+    if p.font and p.font.size:
+        sizes.append(p.font.size.pt)
+    for r in p.runs:
+        if (r.text or '').strip() and r.font and r.font.size:
+            sizes.append(r.font.size.pt)
+    return max(sizes) if sizes else 0.0
+
+
+def is_kpi_dashboard_callout(sh, left: int | None, top: int | None, width: int | None, height: int | None, slide_w: int, slide_h: int) -> str | None:
+    """Return the giant KPI value string if shape looks like an isolated KPI dashboard card/callout."""
+    if not getattr(sh, 'has_text_frame', False):
+        return None
+    if left is not None and top is not None and width is not None and height is not None:
+        # Exclude top header/title band and wide banners
+        if top < slide_h * 0.11 or width > slide_w * 0.62:
+            return None
+    full_txt = (sh.text_frame.text or '').strip()
+    if not full_txt or len(full_txt) > 130:
+        return None
+    for p in sh.text_frame.paragraphs:
+        ptxt = p.text.strip()
+        if not ptxt or len(ptxt) > 22:
+            continue
+        if NON_KPI_HEADER_RE.match(ptxt):
+            continue
+        if max_paragraph_pt(p) >= 20.0 and KPI_VALUE_RE.match(ptxt) and KPI_UNIT_HINT_RE.search(ptxt):
+            return ptxt
+    return None
 
 
 def is_red_rgb(rgb: RGBColor | None) -> bool:
@@ -182,6 +223,7 @@ def lint_pptx(
         accent_colors: set[str] = set()
         text_boxes: list[tuple[int, int, int, int, str]] = []
         left_edges: list[int] = []
+        kpi_callouts: list[str] = []
 
         for sh, left, top, width, height in iter_leaf_shapes(slide.shapes):
             txt = shape_text(sh).strip()
@@ -201,6 +243,10 @@ def lint_pptx(
             # Text frame checks
             if txt:
                 slide_texts.append(txt)
+                if s_idx > 1:
+                    kpi_val = is_kpi_dashboard_callout(sh, left, top, width, height, slide_w, slide_h)
+                    if kpi_val:
+                        kpi_callouts.append(kpi_val)
                 # L1-02: Draft remnants (FAIL) & slop (WARN)
                 for pat, msg in DRAFT_REMNANT_PATTERNS:
                     m = pat.search(txt)
@@ -316,6 +362,14 @@ def lint_pptx(
                 ))
                 reported_jitter = True
 
+        # L1-08: KPI dashboard card slop (3+ isolated giant metric tiles on one slide)
+        if len(kpi_callouts) >= 3:
+            sample = ' / '.join(kpi_callouts[:4])
+            issues.append(Issue(
+                'WARN', 'L1-08', s_idx,
+                f'KPIダッシュボード風の巨大数字カードが {len(kpi_callouts)} 個並置されています（{sample}）。何の数字か・相互関係が一目で伝わる比較表・ブリッジ図・見出し主導構成へ変更を検討',
+            ))
+
         # L1-06: External company honorific check
         if audience == 'external' and ext_names:
             full_slide = '\n'.join(slide_texts)
@@ -409,11 +463,26 @@ def run_selftest() -> int:
         tbl_shape.table.cell(1, 0).text = '売上原価'
         tbl_shape.table.cell(1, 1).text = '▲120百万円'
 
+        # 1b. Second slide with KPI dashboard card slop (L1-08)
+        s_kpi = prs.slides.add_slide(blank)
+        for idx_k, (val, cap) in enumerate([('1.20倍', '倍率指標'), ('10.0億', '資産額'), ('8.5億', '調整後純資産'), ('2.0億', '追加投資')]):
+            col = idx_k % 2
+            row = idx_k // 2
+            box = s_kpi.shapes.add_textbox(Inches(0.6 + col * 3.2), Inches(1.8 + row * 2.1), Inches(2.8), Inches(1.7))
+            p_num = box.text_frame.paragraphs[0]
+            r_num = p_num.add_run()
+            r_num.text = val
+            r_num.font.size = Pt(28)
+            p_cap = box.text_frame.add_paragraph()
+            r_cap = p_cap.add_run()
+            r_cap.text = cap
+            r_cap.font.size = Pt(10)
+
         prs.save(bad_path)
         bad_issues = lint_pptx(bad_path, audience='external', external_names=['テスト社'])
         rules_hit = {i.rule for i in bad_issues}
         sevs = Counter(i.severity for i in bad_issues)
-        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06'}
+        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06', 'L1-08'}
         missing = expected_rules - rules_hit
         if missing:
             print(f'SELFTEST FAILED: missing rules {missing}, got {bad_issues}', file=sys.stderr)
@@ -423,7 +492,7 @@ def run_selftest() -> int:
             print(f'SELFTEST FAILED: conversational meta-heading check did not fire: {bad_issues}', file=sys.stderr)
             return 1
 
-        # 2. Clean deck should produce 0 issues
+        # 2. Clean deck should produce 0 issues (including a single highlight metric + table)
         clean_path = os.path.join(tmp, 'clean.pptx')
         prs2 = Presentation()
         prs2.slide_width = Inches(13.333)
@@ -438,6 +507,11 @@ def run_selftest() -> int:
         tbl2.table.cell(0, 1).text = '金額（百万円）'
         tbl2.table.cell(1, 0).text = '売上原価'
         tbl2.table.cell(1, 1).text = '120'
+        s2_b = prs2.slides.add_slide(prs2.slide_layouts[6])
+        single_kpi = s2_b.shapes.add_textbox(Inches(0.6), Inches(2.0), Inches(3.0), Inches(1.2))
+        rp = single_kpi.text_frame.paragraphs[0].add_run()
+        rp.text = '+1.2億円'
+        rp.font.size = Pt(26)
         prs2.save(clean_path)
 
         clean_issues = lint_pptx(clean_path, audience='external', external_names=['テスト社'])
