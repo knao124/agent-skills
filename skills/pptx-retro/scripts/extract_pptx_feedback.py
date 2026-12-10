@@ -420,8 +420,23 @@ def run_selftest() -> int:
         assert res[2]['is_side_chat'] is True, 'side chat not detected'
         assert '3本柱とかダサいから削って' in res[2]['turns'][0][1], f'citation comment missing: {res[2]["turns"]}'
         assert res[2]['turns'][0][2] == ['/tmp/sample.png'], f'image attachment missing: {res[2]["turns"][0][2]}'
-        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=1 side-chat turn with citation & image)')
+        # R-04: $pptx-retro / /pptx-retro self-session filter unit check
+        assert is_retro_self_session([(s_utc, '$pptx-retro', [])]) is True
+        assert is_retro_self_session([(s_utc, '/pptx-retro 2026-12-01', [])]) is True
+        assert is_retro_self_session([(s_utc, '投資委員会資料のpptxを作って', [])]) is False
+        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=1 side-chat turn with citation & image, R-04 retro-self filter ok)')
         return 0
+
+
+RETRO_SELF_RE = re.compile(r'^\s*[$／/]pptx-retro\b', re.I)
+
+
+def is_retro_self_session(turns: list[tuple]) -> bool:
+    """Exclude sessions that were themselves invocations of $pptx-retro / /pptx-retro."""
+    if not turns:
+        return False
+    first_txt = turns[0][1] if len(turns[0]) >= 2 else ''
+    return bool(RETRO_SELF_RE.match(first_txt or ''))
 
 
 def main() -> int:
@@ -454,9 +469,14 @@ def main() -> int:
     all_sessions.extend(scan_antigravity(start_utc, end_utc, excl))
 
     # Keep side-chats even with 1 turn when they contain feedback; otherwise apply --min-turns
+    # Always exclude past $pptx-retro / /pptx-retro sessions themselves (R-04)
     all_sessions = [
         s for s in all_sessions
-        if len(s['turns']) >= args.min_turns or (s.get('is_side_chat') and any(FEEDBACK_HINT_RE.search(t) for _, t, _ in s['turns']))
+        if not is_retro_self_session(s['turns'])
+        and (
+            len(s['turns']) >= args.min_turns
+            or (s.get('is_side_chat') and any(FEEDBACK_HINT_RE.search(t) for _, t, _ in s['turns']))
+        )
     ]
 
     scored = []
