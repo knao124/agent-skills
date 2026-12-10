@@ -45,11 +45,11 @@ python3 scripts/extract_pptx_feedback.py <開始 YYYY-MM-DD> <終了 YYYY-MM-DD>
 ```
 
 - 実行中のこのセッション自身は `--exclude-conv <自分のID>` で除外する。
-- `extract_pptx_feedback.py` は system-reminder・tool_result・自動化プロンプト・承認評価履歴を自動除外し、T3 Code の `<assistant_citations>` 内にあるユーザーコメントも展開する。
+- `extract_pptx_feedback.py` は system-reminder・tool_result・自動化プロンプト・承認評価履歴を自動除外し、T3 Code の `<assistant_citations>` コメント・サイドチャット由来の指摘・画像添付（`[FB+IMG]`＋ローカル画像パス）も抽出する。
 
 ### Step 3: 指摘シグナルのクラスタリングと脱色・抽象化
 
-抽出された Markdown を上から精読し、次のシグナルを束ねる（**2 回以上反復した指摘を最優先**）：
+抽出された Markdown を上から精読し、**`[FB+IMG]` / `[Msg+IMG]` が付いた添付スクショも開いて画像上の指摘を確認** したうえで、次のシグナルを束ねる（**2 回以上反復した指摘を最優先**）：
 1. **反復する修正指示・ダメ出し**（「主語が不明」「1 枚に詰めすぎ」「slop っぽい」「箇条書きから先に」等）
 2. **毎回手動で与えている工程指示**（モデル指定・独立レビュー指示・PDF 出力指示など）
 3. **実物崩れ・読解不能の指摘**（表とグラフの不一致、図の矢印切れ、PDF 化時のズレ等）
