@@ -1,0 +1,30 @@
+[
+  {
+    "query": "投資委員会向けの資料をpptxで作りたい。まず構成案から一緒に詰めて",
+    "should_trigger": true
+  },
+  {
+    "query": "この調査レポートをPowerPointスライドにして、独立レビューとPDF化までやって",
+    "should_trigger": true
+  },
+  {
+    "query": "オーナー向けの株式交換提案資料をpptxで作成してほしい。敬語やデザイン崩れもチェックして",
+    "should_trigger": true
+  },
+  {
+    "query": "出来上がったdeck.pptxをlintして、AIスロップやはみ出しがないか点検して",
+    "should_trigger": true
+  },
+  {
+    "query": "過去60日のセッションログからpptxへのダメ出しを抽出してルールを改善したい",
+    "should_trigger": false
+  },
+  {
+    "query": "このREADME.mdの日本語を推敲して",
+    "should_trigger": false
+  },
+  {
+    "query": "今週のGitHub PR一覧をMarkdownの表で出して",
+    "should_trigger": false
+  }
+]

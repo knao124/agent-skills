@@ -1,0 +1,17 @@
+{
+  "skill_name": "pptx-craft",
+  "evals": [
+    {
+      "id": "outline-first-gate",
+      "prompt": "新しい技術課題と対策レポートをpptx資料にしたい。まず何から始めるべきか進めて。",
+      "expected_output": "いきなりpptxを生成せず、Phase 1として1メインメッセージ1スライドのテキスト箇条書き構成案を提示し、合意後に生成・pptx_lint.py検査・独立レビュー・PDF出力へ進む流れを提案する。",
+      "files": []
+    },
+    {
+      "id": "lint-selftest",
+      "prompt": "pptx-craft の機械検査スクリプトの動作を検証して。",
+      "expected_output": "scripts/pptx_lint.py --selftest を実行し、L1-01からL1-06までの検知とクリーンデッキでの0件を確認して報告する。",
+      "files": []
+    }
+  ]
+}
