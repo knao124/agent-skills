@@ -59,6 +59,8 @@ SLOP_PATTERNS = [
     (re.compile(r'下表の見方|以下の表の見方'), 'メタ見出し「下表の見方」は内容を表す見出しへ変更を検討'),
     (re.compile(r'土台（[^）]{2,20}）'), '不要な比喩「土台（…）」があります（直接の用語で可）'),
     (re.compile(r'^当社のゴールは|^当社は目指す.{0,15}から逆算し'), '冗長な前置き句があります（結論から直接記述を検討）'),
+    (re.compile(r'結果[、,]\s*数字がこうなる|結果として動く数字'), '会話指示の直書き・口語メタ見出しがあります（ビジネス資料に相応しい見出しへ翻訳してください）'),
+    (re.compile(r'[（(]\s*何をするか\s*[）)]|どんな会社を.{0,12}どう買うか|そのための\s*PL'), '構成ガイド・会話調のメタ見出しが残っています（内容を表す見出しへ変更してください）'),
 ]
 
 # L1-03: Positive context keywords where red text is usually inverted semantics
@@ -392,9 +394,9 @@ def run_selftest() -> int:
         r1.text = '課題解決の目玉（原本確認要）: テスト社は+7.9pt向上する。'
         r1.font.color.rgb = RGBColor(0xDC, 0x26, 0x26)  # red on positive
 
-        # Overlapping textbox + slight left jitter
+        # Overlapping textbox + slight left jitter + conversational meta-heading
         tb2 = s.shapes.add_textbox(Inches(0.55), Inches(0.6), Inches(5.0), Inches(1.5))
-        tb2.text_frame.text = '3本柱の推進。' + ('あ' * 180)
+        tb2.text_frame.text = '3本柱の推進（何をするか）。結果、数字がこうなる。' + ('あ' * 180)
 
         # Out-of-bounds textbox
         tb3 = s.shapes.add_textbox(Inches(12.5), Inches(0.5), Inches(3.0), Inches(1.0))
@@ -415,6 +417,10 @@ def run_selftest() -> int:
         missing = expected_rules - rules_hit
         if missing:
             print(f'SELFTEST FAILED: missing rules {missing}, got {bad_issues}', file=sys.stderr)
+            return 1
+        meta_hits = [i for i in bad_issues if i.rule == 'L1-02' and ('会話指示' in i.message or '構成ガイド' in i.message)]
+        if len(meta_hits) < 2:
+            print(f'SELFTEST FAILED: conversational meta-heading check did not fire: {bad_issues}', file=sys.stderr)
             return 1
 
         # 2. Clean deck should produce 0 issues
