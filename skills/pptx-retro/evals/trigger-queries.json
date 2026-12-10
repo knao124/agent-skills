@@ -1,0 +1,30 @@
+[
+  {
+    "query": "直近1ヶ月のpptx資料作成セッションを振り返って、自分の指摘を抽象化してルールに反映したい",
+    "should_trigger": true
+  },
+  {
+    "query": "pptx-retroを回して、投資委員会資料へのダメ出しから汎用ルールとトライアイズ専用ルールを分けて提案して",
+    "should_trigger": true
+  },
+  {
+    "query": "最近AIに作らせたスライドの修正指示ログを解析して、pptx_lint.pyに足すべき検査を洗い出して",
+    "should_trigger": true
+  },
+  {
+    "query": "改善台帳を更新して、前回入れたスライド作成ルールが再発防止に効いているか確認したい",
+    "should_trigger": true
+  },
+  {
+    "query": "新しい投資委員会資料をpptxで作成して",
+    "should_trigger": false
+  },
+  {
+    "query": "今週のSlack投稿から日報を作って",
+    "should_trigger": false
+  },
+  {
+    "query": "Claude Codeの作業時間を集計してPRコメント用のメモを作って",
+    "should_trigger": false
+  }
+]

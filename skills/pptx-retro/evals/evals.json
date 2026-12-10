@@ -1,0 +1,17 @@
+{
+  "skill_name": "pptx-retro",
+  "evals": [
+    {
+      "id": "extract-and-classify",
+      "prompt": "直近2週間のPPTX作成セッションから自分の修正指示を抽出し、3層×2スコープでルール化候補を提案して。",
+      "expected_output": "scripts/extract_pptx_feedback.py を実行してClaude/Codex/Antigravity横断で指摘を抽出し、社名や実数値を脱色したうえで層1(Lint)・層2汎用(agent-skills)・層2会社専用・層3(焼かない)に分類し、既存ルール照合付きで提案する（承認前にrepo編集しない）。",
+      "files": []
+    },
+    {
+      "id": "extractor-selftest",
+      "prompt": "pptx-retro のログ抽出スクリプトの動作確認をして。",
+      "expected_output": "scripts/extract_pptx_feedback.py --selftest を実行し、3エージェント形式の抽出・ノイズ除外・citationコメント展開が正常に動作することを確認する。",
+      "files": []
+    }
+  ]
+}
