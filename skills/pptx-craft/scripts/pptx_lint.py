@@ -21,6 +21,8 @@ import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -327,6 +329,52 @@ def lint_pptx(
     return issues
 
 
+def parse_pdffonts_output(stdout: str) -> list[str]:
+    """Extract normalized font names (stripping 6-char subset prefixes like ABCDEF+) from pdffonts output."""
+    fonts: list[str] = []
+    lines = stdout.splitlines()
+    for line in lines[2:]:  # skip header + separator
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # Font name is first whitespace-separated token (or up to font type column)
+        m = re.match(r'^(.+?)\s+(?:Type\s+\d|TrueType|CID\s+TrueType|CID\s+Type\s+\d|Type\s+1C|Unknown)', stripped)
+        raw_name = m.group(1).strip() if m else stripped.split()[0]
+        norm = re.sub(r'^[A-Z]{6}\+', '', raw_name)
+        fonts.append(norm)
+    return fonts
+
+
+def check_pdf_fonts(pdf_path: str, allowed_fonts: list[str]) -> list[Issue]:
+    """L1-07: Check rendered PDF for unexpected fallback fonts using pdffonts."""
+    issues: list[Issue] = []
+    if not os.path.exists(pdf_path):
+        issues.append(Issue('FAIL', 'L1-07', 0, f'指定された PDF が見つかりません: {pdf_path}'))
+        return issues
+    pdffonts_bin = shutil.which('pdffonts')
+    if not pdffonts_bin:
+        issues.append(Issue('WARN', 'L1-07', 0, 'pdffonts が未インストールのため PDF フォント代替検査をスキップしました'))
+        return issues
+    proc = subprocess.run([pdffonts_bin, pdf_path], capture_output=True, text=True)
+    if proc.returncode != 0:
+        issues.append(Issue('WARN', 'L1-07', 0, f'pdffonts 実行エラー: {proc.stderr.strip()[:120]}'))
+        return issues
+    fonts = parse_pdffonts_output(proc.stdout)
+    allowed_lower = [a.strip().lower() for a in allowed_fonts if a.strip()]
+    unexpected = []
+    for f in fonts:
+        fl = f.lower()
+        if not any(a in fl for a in allowed_lower):
+            unexpected.append(f)
+    if unexpected:
+        uniq = sorted(set(unexpected))
+        issues.append(Issue(
+            'FAIL', 'L1-07', 0,
+            f'PDF に許可外の代替フォントが混入しています（変換ズレの原因）: {", ".join(uniq)}',
+        ))
+    return issues
+
+
 def run_selftest() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         # 1. Bad deck should trigger L1-01..L1-06
@@ -391,7 +439,17 @@ def run_selftest() -> int:
             print(f'SELFTEST FAILED: clean deck had issues: {clean_issues}', file=sys.stderr)
             return 1
 
-        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues)')
+        # 3. L1-07 pdffonts parser unit check
+        sample_pdffonts = (
+            "name                                 type              encoding         emb sub uni object ID\n"
+            "------------------------------------ ----------------- ---------------- --- --- --- ---------\n"
+            "ABCDEF+NotoSansJP-Regular            CID TrueType      Identity-H       yes yes yes     10  0\n"
+            "GHIJKL+DejaVuSans                    TrueType          WinAnsi          yes yes yes     12  0\n"
+        )
+        parsed = parse_pdffonts_output(sample_pdffonts)
+        assert parsed == ['NotoSansJP-Regular', 'DejaVuSans'], f'pdffonts parse mismatch: {parsed}'
+
+        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues; L1-07 parser ok)')
         return 0
 
 
@@ -403,6 +461,8 @@ def main() -> int:
     ap.add_argument('--max-chars', type=int, default=750)
     ap.add_argument('--max-bullet-chars', type=int, default=160)
     ap.add_argument('--max-colors', type=int, default=5)
+    ap.add_argument('--pdf', default='', help='Optional rendered PDF path for L1-07 pdffonts fallback check')
+    ap.add_argument('--allowed-fonts', default='NotoSansJP,Noto Sans JP', help='Comma-separated allowed font substrings for --pdf')
     ap.add_argument('--json', action='store_true', help='Output JSON')
     ap.add_argument('--selftest', action='store_true', help='Run built-in self tests')
     args = ap.parse_args()
@@ -421,6 +481,9 @@ def main() -> int:
         max_bullet_chars=args.max_bullet_chars,
         max_accent_colors=args.max_colors,
     )
+    if args.pdf:
+        allowed = [x.strip() for x in args.allowed_fonts.split(',') if x.strip()]
+        issues.extend(check_pdf_fonts(args.pdf, allowed))
 
     fails = sum(1 for i in issues if i.severity == 'FAIL')
     warns = sum(1 for i in issues if i.severity == 'WARN')

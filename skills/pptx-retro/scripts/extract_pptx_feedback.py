@@ -82,6 +82,25 @@ USER_REQ_RE = re.compile(r'<user_request>(.*?)</user_request>', re.S)
 T3_INST_RE = re.compile(r'<t3_code_instructions>.*?</t3_code_instructions>', re.S)
 RUNTIME_RE = re.compile(r'<runtime_info>.*?</runtime_info>', re.S)
 CITATIONS_RE = re.compile(r'<assistant_citations>(.*?)</assistant_citations>', re.S)
+ATTACHED_IMG_RE = re.compile(r'\[Attached image "[^"]*" is saved at:\s*([^\]]+?)\]')
+T3_IMG_CTX_RE = re.compile(r'<context kind="image"[^>]*>.*?attachmentId:\s*(\S+)', re.S)
+
+
+def extract_attached_images(raw: str) -> list[str]:
+    imgs: list[str] = []
+    if not raw or not isinstance(raw, str):
+        return imgs
+    for m in ATTACHED_IMG_RE.finditer(raw):
+        p = m.group(1).strip()
+        if p and p not in imgs:
+            imgs.append(p)
+    if not imgs:
+        for m in T3_IMG_CTX_RE.finditer(raw):
+            aid = m.group(1).strip()
+            cand = os.path.expanduser(f'~/.t3/userdata/attachments/{aid}.png')
+            if cand not in imgs:
+                imgs.append(cand)
+    return imgs
 
 
 def has_signal_bytes(raw: bytes) -> bool:
@@ -217,12 +236,13 @@ def scan_claude(start_utc: datetime, end_utc: datetime, root: str | None = None)
             else:
                 text = ''
             if text:
-                turns.append((ts.astimezone(JST), text))
-        if turns and USER_DECK_RE.search('\n'.join(t for _, t in turns)):
+                turns.append((ts.astimezone(JST), text, extract_attached_images(content if isinstance(content, str) else '\n'.join(parts))))
+        if turns and USER_DECK_RE.search('\n'.join(t for _, t, _ in turns)):
             sessions.append({
                 'agent': 'claude',
                 'sid': sid[:12],
                 'cwd': cwd,
+                'is_side_chat': False,
                 'pptx_files': pptx_hits[:10],
                 'turns': turns,
             })
@@ -273,12 +293,13 @@ def scan_codex(start_utc: datetime, end_utc: datetime, root: str | None = None) 
                 key = (ts.isoformat()[:19], text[:120])
                 if key not in seen_texts:
                     seen_texts.add(key)
-                    turns.append((ts.astimezone(JST), text))
-        if turns and USER_DECK_RE.search('\n'.join(t for _, t in turns)):
+                    turns.append((ts.astimezone(JST), text, extract_attached_images(raw)))
+        if turns and USER_DECK_RE.search('\n'.join(t for _, t, _ in turns)):
             sessions.append({
                 'agent': 'codex',
                 'sid': sid[-12:],
                 'cwd': cwd,
+                'is_side_chat': False,
                 'pptx_files': pptx_hits[:10],
                 'turns': turns,
             })
@@ -310,6 +331,7 @@ def scan_antigravity(start_utc: datetime, end_utc: datetime, exclude_convs: set[
         full_path = path.replace('transcript.jsonl', 'transcript_full.jsonl')
         full_lines: list[str] | None = None
         turns = []
+        is_side_chat = 'You are in a side chat beside the main thread' in text_all[:8000]
         for idx, line in enumerate(text_all.splitlines()):
             if 'USER_INPUT' not in line:
                 continue
@@ -336,12 +358,13 @@ def scan_antigravity(start_utc: datetime, end_utc: datetime, exclude_convs: set[
                         pass
             text = unwrap_user_text(raw)
             if text:
-                turns.append((ts.astimezone(JST), text))
-        if turns and USER_DECK_RE.search('\n'.join(t for _, t in turns)):
+                turns.append((ts.astimezone(JST), text, extract_attached_images(raw)))
+        if turns and USER_DECK_RE.search('\n'.join(t for _, t, _ in turns)):
             sessions.append({
                 'agent': 'antigravity',
                 'sid': conv_id[:12],
-                'cwd': f'conv:{conv_id[:8]}',
+                'cwd': f'side:{conv_id[:8]}' if is_side_chat else f'conv:{conv_id[:8]}',
+                'is_side_chat': is_side_chat,
                 'pptx_files': pptx_hits[:10],
                 'turns': turns,
             })
@@ -372,15 +395,16 @@ def run_selftest() -> int:
             f.write(json.dumps({'type': 'event_msg', 'timestamp': ts1, 'payload': {'type': 'user_message', 'message': 'スライドの日本語を直して sample.pptx'}}, ensure_ascii=False) + '\n')
             f.write(json.dumps({'type': 'event_msg', 'timestamp': ts2, 'payload': {'type': 'user_message', 'message': 'The following is the Codex agent history ...'}}, ensure_ascii=False) + '\n')
 
-        # Antigravity fixture with citation comment
+        # Antigravity fixture with side-chat prefix + citation comment + attached image
         ag_content = (
             '<USER_REQUEST><t3_code_instructions>inst</t3_code_instructions>'
-            '<user_request>[assistant-quote-1] スライド直して\n'
+            '<user_request>[assistant-quote-1] スライド直して [Attached image "img.png" is saved at: /tmp/sample.png]\n'
             '<assistant_citations>[{"id":"assistant-quote-1","citation":{"text":"3本柱で推進","comment":"3本柱とかダサいから削って"}}]</assistant_citations>'
             '</user_request><runtime_info>rt</runtime_info></USER_REQUEST>'
         )
         with open(os.path.join(adir, 'transcript.jsonl'), 'w', encoding='utf-8') as f:
-            f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts1, 'content': ag_content}, ensure_ascii=False) + '\n')
+            f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts1, 'content': '<USER_REQUEST><user_request>You are in a side chat beside the main thread.</user_request></USER_REQUEST>'}, ensure_ascii=False) + '\n')
+            f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts2, 'content': ag_content}, ensure_ascii=False) + '\n')
 
         s_utc = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
         e_utc = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
@@ -392,8 +416,10 @@ def run_selftest() -> int:
         assert len(res) == 3, f'expected 3 sessions, got {len(res)}'
         assert len(res[0]['turns']) == 2, f'claude turns mismatch: {res[0]["turns"]}'
         assert len(res[1]['turns']) == 1, f'codex noise not filtered: {res[1]["turns"]}'
+        assert res[2]['is_side_chat'] is True, 'side chat not detected'
         assert '3本柱とかダサいから削って' in res[2]['turns'][0][1], f'citation comment missing: {res[2]["turns"]}'
-        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=1 turn with citation comment)')
+        assert res[2]['turns'][0][2] == ['/tmp/sample.png'], f'image attachment missing: {res[2]["turns"][0][2]}'
+        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=1 side-chat turn with citation & image)')
         return 0
 
 
@@ -426,11 +452,18 @@ def main() -> int:
     all_sessions.extend(scan_codex(start_utc, end_utc))
     all_sessions.extend(scan_antigravity(start_utc, end_utc, excl))
 
-    all_sessions = [s for s in all_sessions if len(s['turns']) >= args.min_turns]
+    # Keep side-chats even with 1 turn when they contain feedback; otherwise apply --min-turns
+    all_sessions = [
+        s for s in all_sessions
+        if len(s['turns']) >= args.min_turns or (s.get('is_side_chat') and any(FEEDBACK_HINT_RE.search(t) for _, t, _ in s['turns']))
+    ]
 
     scored = []
     for s in all_sessions:
-        fb = sum(1 for i, (_, txt) in enumerate(s['turns']) if i > 0 and FEEDBACK_HINT_RE.search(txt))
+        fb = sum(
+            1 for i, (_, txt, _) in enumerate(s['turns'])
+            if (i > 0 or s.get('is_side_chat')) and FEEDBACK_HINT_RE.search(txt)
+        )
         scored.append((fb, len(s['turns']), s))
     scored.sort(key=lambda x: (-x[0], -x[1]))
 
@@ -443,13 +476,14 @@ def main() -> int:
         total_fb += fb
 
     print(f'Done in {time.time() - t0:.2f}s | Window: {args.start} .. {end_str} (JST)')
-    print(f'Matched sessions (turns>={args.min_turns}): {len(scored)} ({by_agent})')
-    print(f'Total human turns: {total_turns}, follow-up feedback turns: {total_fb}')
+    print(f'Matched sessions (turns>={args.min_turns} or side-chat fb): {len(scored)} ({by_agent})')
+    print(f'Total human turns: {total_turns}, follow-up/side-chat feedback turns: {total_fb}')
 
     for fb, n, s in scored[:25]:
         dt0 = s['turns'][0][0].strftime('%Y-%m-%d')
         snip = ' '.join(s['turns'][0][1].split())[:65]
-        print(f'  [{s["agent"]:11}] {dt0} {s["sid"]} turns={n:2d} fb={fb:2d} pptx={len(s["pptx_files"])} | {snip}')
+        side_mark = ' [side]' if s.get('is_side_chat') else ''
+        print(f'  [{s["agent"]:11}] {dt0} {s["sid"]}{side_mark} turns={n:2d} fb={fb:2d} pptx={len(s["pptx_files"])} | {snip}')
 
     if args.json_out:
         out_data = [
@@ -457,12 +491,18 @@ def main() -> int:
                 'agent': s['agent'],
                 'sid': s['sid'],
                 'cwd': s['cwd'],
+                'is_side_chat': bool(s.get('is_side_chat')),
                 'pptx_files': s['pptx_files'],
                 'turn_count': n,
                 'feedback_count': fb,
                 'turns': [
-                    {'ts': ts.isoformat(), 'text': txt, 'is_fb': (i > 0 and bool(FEEDBACK_HINT_RE.search(txt)))}
-                    for i, (ts, txt) in enumerate(s['turns'])
+                    {
+                        'ts': ts.isoformat(),
+                        'text': txt,
+                        'images': imgs,
+                        'is_fb': ((i > 0 or bool(s.get('is_side_chat'))) and bool(FEEDBACK_HINT_RE.search(txt))),
+                    }
+                    for i, (ts, txt, imgs) in enumerate(s['turns'])
                 ],
             }
             for fb, n, s in scored
@@ -478,13 +518,18 @@ def main() -> int:
         ]
         for fb, n, s in scored:
             dt0 = s['turns'][0][0].strftime('%Y-%m-%d %H:%M')
-            lines.append(f'## [{s["agent"]}] {dt0} `{s["sid"]}` ({os.path.basename(s["cwd"]) or s["cwd"]}) — turns:{n}, fb:{fb}')
+            side_mark = ' [side-chat]' if s.get('is_side_chat') else ''
+            lines.append(f'## [{s["agent"]}] {dt0} `{s["sid"]}`{side_mark} ({os.path.basename(s["cwd"]) or s["cwd"]}) — turns:{n}, fb:{fb}')
             if s['pptx_files']:
                 lines.append(f'- PPTX: {", ".join(s["pptx_files"][:6])}')
-            for i, (ts, txt) in enumerate(s['turns']):
-                tag = 'Initial' if i == 0 else ('FB' if FEEDBACK_HINT_RE.search(txt) else 'Msg')
+            for i, (ts, txt, imgs) in enumerate(s['turns']):
+                is_fb = (i > 0 or s.get('is_side_chat')) and bool(FEEDBACK_HINT_RE.search(txt))
+                base_tag = 'Initial' if (i == 0 and not s.get('is_side_chat')) else ('FB' if is_fb else 'Msg')
+                tag = f'{base_tag}+IMG' if imgs else base_tag
                 snip = ' '.join(txt.split())[:450]
                 lines.append(f'- `{ts.strftime("%m/%d %H:%M")}` **[{tag}]** {snip}')
+                for img in imgs:
+                    lines.append(f'  - image: `{img}`')
             lines.append('')
         os.makedirs(os.path.dirname(os.path.abspath(args.md_out)), exist_ok=True)
         with open(args.md_out, 'w', encoding='utf-8') as f:
