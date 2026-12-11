@@ -71,6 +71,13 @@ COUNT_HEADING_SLOP_RE = re.compile(
     r'|(?:主要|重点|優先|重要|確認|検証|改善|再建|成長).{0,6}(?:\d+|[０-９]+)\s*(?:点|項目|施策|軸)'
 )
 
+# L1-02: Cover / divider AI-slop metadata (WARN)
+COVER_PAGE_COUNT_RE = re.compile(
+    r'本編\s*\d+\s*(?:頁|ページ|枚)|(?:補足資料|Appendix)[^\n]{0,12}\d+\s*(?:頁|ページ|枚)',
+    re.I,
+)
+COVER_PIPE_EYEBROW_RE = re.compile(r'[^|｜\n]{2,30}\s*[|｜]\s*[^|｜\n]{2,30}\s*[|｜]\s*[^|｜\n]{2,30}')
+
 # L1-03: Positive context keywords where red text is usually inverted semantics
 POSITIVE_TEXT_RE = re.compile(r'\+\d|向上|改善|増加|拡大|成長|アップサイド|削減|創出|達成|好評価|プラス')
 NEGATIVE_TEXT_RE = re.compile(r'-\d|▲|△|減少|悪化|毀損|低下|リスク|懸念|課題(?!解決)|赤字|不足|未達|制約|注意')
@@ -234,6 +241,7 @@ def lint_pptx(
         left_edges: list[int] = []
         kpi_callouts: list[str] = []
         thin_vbars: list[tuple[int, int, int, int]] = []
+        floating_hbars: list[tuple[int, int, int, int]] = []
         card_rects: list[tuple[int, int, int, int]] = []
 
         for sh, left, top, width, height in iter_leaf_shapes(slide.shapes):
@@ -251,8 +259,8 @@ def lint_pptx(
                         f'ポジティブ文脈に赤文字が使用されています（青+下線等を検討）: 「{rtxt[:40]}」',
                     ))
 
-            # Track thin colored vertical bars & card containers for L1-10 (CSS border-left slop)
-            if s_idx > 1 and left is not None and top is not None and width is not None and height is not None:
+            # Track thin colored bars & card containers for L1-10 (CSS border-left & floating mini-bar slop)
+            if left is not None and top is not None and width is not None and height is not None:
                 fill_hex = None
                 try:
                     fl = sh.fill
@@ -261,7 +269,17 @@ def lint_pptx(
                 except Exception:
                     pass
                 if (
-                    top >= slide_h * 0.11
+                    not txt
+                    and fill_hex is not None
+                    and not is_neutral_hex(fill_hex)
+                    and Inches(0.30) <= width <= Inches(1.60)
+                    and Inches(0.015) <= height <= Inches(0.09)
+                    and top < slide_h * 0.55
+                ):
+                    floating_hbars.append((left, top, width, height))
+                elif (
+                    s_idx > 1
+                    and top >= slide_h * 0.11
                     and not txt
                     and fill_hex is not None
                     and not is_neutral_hex(fill_hex)
@@ -270,7 +288,8 @@ def lint_pptx(
                 ):
                     thin_vbars.append((left, top, width, height))
                 elif (
-                    top >= slide_h * 0.11
+                    s_idx > 1
+                    and top >= slide_h * 0.11
                     and width >= Inches(1.1)
                     and height >= Inches(0.45)
                     and width < slide_w * 0.92
@@ -295,6 +314,43 @@ def lint_pptx(
                     m = pat.search(txt)
                     if m:
                         issues.append(Issue('WARN', 'L1-02', s_idx, f'{msg}: 「{m.group(0)}」'))
+                # L1-02: Cover/divider page-count metadata & 3-segment pipe eyebrow
+                m_pc = COVER_PAGE_COUNT_RE.search(txt)
+                if m_pc:
+                    issues.append(Issue(
+                        'WARN', 'L1-02', s_idx,
+                        f'表紙・中扉にページ数メタデータがあります（人間は表紙に頁数を書かないため削除を検討）: 「{m_pc.group(0)}」',
+                    ))
+                if s_idx == 1:
+                    m_pe = COVER_PIPE_EYEBROW_RE.search(txt)
+                    if m_pe:
+                        issues.append(Issue(
+                            'WARN', 'L1-02', s_idx,
+                            f'表紙に3要素以上のパイプ区切りメタ帯（A | B | C）があります（AI定型キッカーの削除を検討）: 「{m_pe.group(0)[:40]}」',
+                        ))
+
+                # L1-11: Unnatural mid-sentence explicit line break in top lead message
+                if (
+                    s_idx > 1
+                    and left is not None
+                    and top is not None
+                    and width is not None
+                    and slide_h * 0.05 <= top <= slide_h * 0.22
+                    and width >= slide_w * 0.55
+                ):
+                    lead_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+                    if (
+                        len(lead_lines) >= 2
+                        and not lead_lines[0].startswith(('・', '•', '■', '1.', '①'))
+                        and (
+                            lead_lines[0].endswith('、')
+                            or (not lead_lines[0].endswith(('。', '！', '？', '）', ')', '】')) and '。' in lead_lines[1])
+                        )
+                    ):
+                        issues.append(Issue(
+                            'WARN', 'L1-11', s_idx,
+                            f'リード文の1文途中（読点等）に不自然な明示改行があります（原則は句点「。」で改行）: 「{lead_lines[0][-22:]} / {lead_lines[1][:18]}」',
+                        ))
 
                 # Per-paragraph checks
                 for p in sh.text_frame.paragraphs:
@@ -459,6 +515,17 @@ def lint_pptx(
                 f'左太アクセントバー（CSS border-left 風）のカードが {left_bar_hits} 個あります。AI 生成感が強いため水平線・表・白場整列への置換を検討',
             ))
 
+        # L1-10: Floating short decorative horizontal accent bars (classic AI cover/divider slop)
+        standalone_hbars = [
+            hb for hb in floating_hbars
+            if not any(abs(hb[0] - cx) <= Inches(0.08) and abs(hb[2] - cw) <= Inches(0.15) for cx, cy, cw, ch in card_rects)
+        ]
+        if standalone_hbars:
+            issues.append(Issue(
+                'WARN', 'L1-10', s_idx,
+                f'見出し上等に浮遊する短い飾り横線（ミニアクセントバー）が {len(standalone_hbars)} 本あります。構造的意味がない AI 装飾のため削除を検討',
+            ))
+
         # L1-08: KPI dashboard card slop (3+ isolated giant metric tiles on one slide)
         if len(kpi_callouts) >= 3:
             sample = ' / '.join(kpi_callouts[:4])
@@ -570,10 +637,19 @@ def run_selftest() -> int:
         r_tiny.text = '▲120百万円'
         r_tiny.font.size = Pt(7.5)
 
-        # 1b. Second slide with KPI dashboard card slop (L1-08) + count-quantifier heading (L1-02) + CSS border-left cards (L1-10)
+        # Cover AI-slop metadata: floating mini-bar + pipe eyebrow + page count (L1-02, L1-10)
+        hbar = s.shapes.add_shape(1, Inches(0.85), Inches(1.50), Inches(0.90), Inches(0.035))
+        hbar.fill.solid()
+        hbar.fill.fore_color.rgb = RGBColor(0x2B, 0x5B, 0x84)
+        tb_cov = s.shapes.add_textbox(Inches(0.85), Inches(1.70), Inches(10.0), Inches(0.8))
+        tb_cov.text_frame.text = '投資委員会資料 | 案件番号 2026-001 | 審議事項\n本編 20頁 ／ 補足資料 5頁'
+
+        # 1b. Second slide with KPI dashboard card slop (L1-08) + count-quantifier heading (L1-02) + CSS border-left cards (L1-10) + mid-sentence lead break (L1-11)
         s_kpi = prs.slides.add_slide(blank)
-        h_cnt = s_kpi.shapes.add_textbox(Inches(0.6), Inches(0.4), Inches(6.0), Inches(0.5))
+        h_cnt = s_kpi.shapes.add_textbox(Inches(0.6), Inches(0.35), Inches(6.0), Inches(0.4))
         h_cnt.text_frame.text = '3段階の実行ロードマップ'
+        tb_lead = s_kpi.shapes.add_textbox(Inches(0.6), Inches(0.75), Inches(11.5), Inches(0.75))
+        tb_lead.text_frame.text = '全国の主要拠点を中心に、\n2業態で展開している。全区画が賃借である。'
         for idx_k, (val, cap) in enumerate([('1.20倍', '倍率指標'), ('10.0億', '資産額'), ('8.5億', '調整後純資産'), ('2.0億', '追加投資')]):
             col = idx_k % 2
             row = idx_k // 2
@@ -600,7 +676,7 @@ def run_selftest() -> int:
         bad_issues = lint_pptx(bad_path, audience='external', external_names=['テスト社'])
         rules_hit = {i.rule for i in bad_issues}
         sevs = Counter(i.severity for i in bad_issues)
-        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06', 'L1-08', 'L1-09', 'L1-10'}
+        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06', 'L1-08', 'L1-09', 'L1-10', 'L1-11'}
         missing = expected_rules - rules_hit
         if missing:
             print(f'SELFTEST FAILED: missing rules {missing}, got {bad_issues}', file=sys.stderr)
@@ -612,6 +688,14 @@ def run_selftest() -> int:
         cnt_hits = [i for i in bad_issues if i.rule == 'L1-02' and '個数表記' in i.message]
         if not cnt_hits:
             print(f'SELFTEST FAILED: count-quantifier heading check did not fire: {bad_issues}', file=sys.stderr)
+            return 1
+        cov_hits = [i for i in bad_issues if i.rule == 'L1-02' and ('ページ数メタデータ' in i.message or 'パイプ区切りメタ帯' in i.message)]
+        if len(cov_hits) < 2:
+            print(f'SELFTEST FAILED: cover slop check did not fire: {bad_issues}', file=sys.stderr)
+            return 1
+        hbar_hits = [i for i in bad_issues if i.rule == 'L1-10' and '短い飾り横線' in i.message]
+        if not hbar_hits:
+            print(f'SELFTEST FAILED: floating horizontal mini-bar check did not fire: {bad_issues}', file=sys.stderr)
             return 1
 
         # 2. Clean deck should produce 0 issues (including centered table & single highlight metric)
