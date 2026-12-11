@@ -32,13 +32,14 @@ from typing import Any
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.text import MSO_ANCHOR
 from pptx.util import Inches, Pt
 
 
 @dataclass
 class Issue:
     severity: str  # FAIL | WARN
-    rule: str      # L1-01 .. L1-08
+    rule: str      # L1-01 .. L1-10
     slide: int
     message: str
 
@@ -62,6 +63,13 @@ SLOP_PATTERNS = [
     (re.compile(r'結果[、,]\s*数字がこうなる|結果として動く数字'), '会話指示の直書き・口語メタ見出しがあります（ビジネス資料に相応しい見出しへ翻訳してください）'),
     (re.compile(r'[（(]\s*何をするか\s*[）)]|どんな会社を.{0,12}どう買うか|そのための\s*PL'), '構成ガイド・会話調のメタ見出しが残っています（内容を表す見出しへ変更してください）'),
 ]
+
+# L1-02: Unnatural count-quantifier AI headings in short titles/box headers (WARN)
+COUNT_HEADING_SLOP_RE = re.compile(
+    r'(?:\d+|[０-９]+|[二三四五六七八九])\s*(?:本柱|段階の|つの|シナリオ|観点|条件)'
+    r'|の\s*(?:\d+|[０-９]+)\s*(?:軸|施策|要素)'
+    r'|(?:主要|重点|優先|重要|確認|検証|改善|再建|成長).{0,6}(?:\d+|[０-９]+)\s*(?:点|項目|施策|軸)'
+)
 
 # L1-03: Positive context keywords where red text is usually inverted semantics
 POSITIVE_TEXT_RE = re.compile(r'\+\d|向上|改善|増加|拡大|成長|アップサイド|削減|創出|達成|好評価|プラス')
@@ -217,6 +225,7 @@ def lint_pptx(
 
     issues: list[Issue] = []
     ext_names = [n.strip() for n in (external_names or []) if n.strip()]
+    deck_left_bar_slides: list[int] = []
 
     for s_idx, slide in enumerate(prs.slides, start=1):
         slide_texts: list[str] = []
@@ -224,6 +233,8 @@ def lint_pptx(
         text_boxes: list[tuple[int, int, int, int, str]] = []
         left_edges: list[int] = []
         kpi_callouts: list[str] = []
+        thin_vbars: list[tuple[int, int, int, int]] = []
+        card_rects: list[tuple[int, int, int, int]] = []
 
         for sh, left, top, width, height in iter_leaf_shapes(slide.shapes):
             txt = shape_text(sh).strip()
@@ -239,6 +250,34 @@ def lint_pptx(
                         'WARN', 'L1-03', s_idx,
                         f'ポジティブ文脈に赤文字が使用されています（青+下線等を検討）: 「{rtxt[:40]}」',
                     ))
+
+            # Track thin colored vertical bars & card containers for L1-10 (CSS border-left slop)
+            if s_idx > 1 and left is not None and top is not None and width is not None and height is not None:
+                fill_hex = None
+                try:
+                    fl = sh.fill
+                    if fl and fl.type is not None and fl.fore_color and fl.fore_color.rgb is not None:
+                        fill_hex = str(fl.fore_color.rgb)
+                except Exception:
+                    pass
+                if (
+                    top >= slide_h * 0.11
+                    and not txt
+                    and fill_hex is not None
+                    and not is_neutral_hex(fill_hex)
+                    and Inches(0.025) <= width <= Inches(0.14)
+                    and height >= Inches(0.45)
+                ):
+                    thin_vbars.append((left, top, width, height))
+                elif (
+                    top >= slide_h * 0.11
+                    and width >= Inches(1.1)
+                    and height >= Inches(0.45)
+                    and width < slide_w * 0.92
+                    and height < slide_h * 0.80
+                    and fill_hex is not None
+                ):
+                    card_rects.append((left, top, width, height))
 
             # Text frame checks
             if txt:
@@ -262,6 +301,14 @@ def lint_pptx(
                     ptxt = p.text.strip()
                     if not ptxt:
                         continue
+                    # L1-02: Unnatural count-quantifier AI headings (short titles/headers only)
+                    if len(ptxt) <= 34 and not ptxt.endswith('。'):
+                        cm = COUNT_HEADING_SLOP_RE.search(ptxt)
+                        if cm and not re.search(r'3本柱|３本柱|三本柱', cm.group(0)):
+                            issues.append(Issue(
+                                'WARN', 'L1-02', s_idx,
+                                f'見出しに不自然な個数表記があります（自然な日本語見出しへ）: 「{ptxt}」',
+                            ))
                     # L1-01: overly long single bullet/paragraph
                     if len(ptxt) > max_bullet_chars:
                         issues.append(Issue(
@@ -295,11 +342,31 @@ def lint_pptx(
                         text_boxes.append((left, top, width, height, txt))
                         left_edges.append(left)
 
-            # Table checks (L1-04 & L1-02)
+            # Table checks (L1-04, L1-02, L1-09)
             if getattr(sh, 'has_table', False):
                 tbl = sh.table
+                uncentered_cells = 0
+                nonempty_cells = 0
+                tiny_font_cells = 0
+                min_tbl_pt: float | None = None
                 for r_i, row in enumerate(tbl.rows):
                     cells = [c.text.strip() for c in row.cells]
+                    for cell in row.cells:
+                        ct = cell.text.strip()
+                        if not ct:
+                            continue
+                        nonempty_cells += 1
+                        if cell.vertical_anchor != MSO_ANCHOR.MIDDLE:
+                            uncentered_cells += 1
+                        for cp in cell.text_frame.paragraphs:
+                            for cr in cp.runs:
+                                if (cr.text or '').strip() and cr.font and cr.font.size:
+                                    pt_v = cr.font.size.pt
+                                    if min_tbl_pt is None or pt_v < min_tbl_pt:
+                                        min_tbl_pt = pt_v
+                                    if pt_v < 9.0:
+                                        tiny_font_cells += 1
+                                        break
                     row_blob = ' '.join(cells)
                     if row_blob.strip():
                         slide_texts.append(row_blob)
@@ -315,6 +382,17 @@ def lint_pptx(
                                     f'PL費用行「{cells[0]}」にマイナス記号が付いています（正の値表記を検討）: 「{val}」',
                                 ))
                                 break
+                # L1-09: Table cell vertical centering & tiny font checks (aggregated per table)
+                if nonempty_cells >= 2 and uncentered_cells >= max(2, nonempty_cells // 2):
+                    issues.append(Issue(
+                        'WARN', 'L1-09', s_idx,
+                        f'表セルの垂直中央揃え（cell.vertical_anchor=MIDDLE）が未設定です（{uncentered_cells}/{nonempty_cells}セル）。text_frameではなくcell.vertical_anchorを設定してください',
+                    ))
+                if tiny_font_cells > 0 and min_tbl_pt is not None:
+                    issues.append(Issue(
+                        'WARN', 'L1-09', s_idx,
+                        f'表内に極小フォント（最小 {min_tbl_pt:.1f}pt < 9.0pt、{tiny_font_cells}箇所）があります。視認性確保のため 9.5〜10pt 以上を推奨',
+                    ))
                 if left is not None and top is not None and width is not None and height is not None:
                     if left < -tol or top < -tol or (left + width) > (slide_w + tol) or (top + height) > (slide_h + tol):
                         issues.append(Issue('FAIL', 'L1-05', s_idx, '表がスライド領域外にはみ出しています'))
@@ -362,6 +440,25 @@ def lint_pptx(
                 ))
                 reported_jitter = True
 
+        # L1-10: CSS border-left / Notion-style thick vertical accent bars attached to cards
+        left_bar_hits = 0
+        for bx, by, bw, bh in thin_vbars:
+            for cx, cy, cw, ch in card_rects:
+                if (
+                    abs(bx - cx) <= Inches(0.08)
+                    and abs(by - cy) <= Inches(0.10)
+                    and bh >= ch * 0.70
+                ):
+                    left_bar_hits += 1
+                    break
+        if left_bar_hits >= 1:
+            deck_left_bar_slides.append(s_idx)
+        if left_bar_hits >= 2:
+            issues.append(Issue(
+                'WARN', 'L1-10', s_idx,
+                f'左太アクセントバー（CSS border-left 風）のカードが {left_bar_hits} 個あります。AI 生成感が強いため水平線・表・白場整列への置換を検討',
+            ))
+
         # L1-08: KPI dashboard card slop (3+ isolated giant metric tiles on one slide)
         if len(kpi_callouts) >= 3:
             sample = ' / '.join(kpi_callouts[:4])
@@ -381,6 +478,13 @@ def lint_pptx(
                         'WARN', 'L1-06', s_idx,
                         f'社外資料で相手先名「{name}」に敬称（様）が抜けています（{len(bare)}箇所）',
                     ))
+
+    # L1-10 deck-wide check if left-accent bar pattern is repeated across 3+ slides
+    if len(deck_left_bar_slides) >= 3 and not any(i.rule == 'L1-10' for i in issues):
+        issues.append(Issue(
+            'WARN', 'L1-10', 0,
+            f'左太アクセントバー（CSS border-left 風）枠がデッキ全体で {len(deck_left_bar_slides)} スライドに反復使用されています（p.{", p.".join(str(x) for x in deck_left_bar_slides[:5])}）。水平線や構造化テーブルへの見直しを検討',
+        ))
 
     return issues
 
@@ -456,15 +560,20 @@ def run_selftest() -> int:
         tb3 = s.shapes.add_textbox(Inches(12.5), Inches(0.5), Inches(3.0), Inches(1.0))
         tb3.text_frame.text = 'はみ出しテキスト'
 
-        # PL table with negative cost
+        # PL table with negative cost + missing vertical centering + tiny font (L1-04, L1-09)
         tbl_shape = s.shapes.add_table(2, 2, Inches(0.5), Inches(3.0), Inches(4.0), Inches(1.2))
         tbl_shape.table.cell(0, 0).text = '項目'
         tbl_shape.table.cell(0, 1).text = '金額'
         tbl_shape.table.cell(1, 0).text = '売上原価'
-        tbl_shape.table.cell(1, 1).text = '▲120百万円'
+        c_tiny = tbl_shape.table.cell(1, 1)
+        r_tiny = c_tiny.text_frame.paragraphs[0].add_run()
+        r_tiny.text = '▲120百万円'
+        r_tiny.font.size = Pt(7.5)
 
-        # 1b. Second slide with KPI dashboard card slop (L1-08)
+        # 1b. Second slide with KPI dashboard card slop (L1-08) + count-quantifier heading (L1-02) + CSS border-left cards (L1-10)
         s_kpi = prs.slides.add_slide(blank)
+        h_cnt = s_kpi.shapes.add_textbox(Inches(0.6), Inches(0.4), Inches(6.0), Inches(0.5))
+        h_cnt.text_frame.text = '3段階の実行ロードマップ'
         for idx_k, (val, cap) in enumerate([('1.20倍', '倍率指標'), ('10.0億', '資産額'), ('8.5億', '調整後純資産'), ('2.0億', '追加投資')]):
             col = idx_k % 2
             row = idx_k // 2
@@ -477,12 +586,21 @@ def run_selftest() -> int:
             r_cap = p_cap.add_run()
             r_cap.text = cap
             r_cap.font.size = Pt(10)
+        # Two CSS border-left accent-bar cards on right side (L1-10)
+        for idx_b in range(2):
+            y_b = Inches(1.8 + idx_b * 1.6)
+            card = s_kpi.shapes.add_shape(1, Inches(7.5), y_b, Inches(4.5), Inches(1.2))
+            card.fill.solid()
+            card.fill.fore_color.rgb = RGBColor(0xF1, 0xF5, 0xF9)
+            bar = s_kpi.shapes.add_shape(1, Inches(7.5), y_b, Inches(0.07), Inches(1.2))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = RGBColor(0x1D, 0x4E, 0xD8)
 
         prs.save(bad_path)
         bad_issues = lint_pptx(bad_path, audience='external', external_names=['テスト社'])
         rules_hit = {i.rule for i in bad_issues}
         sevs = Counter(i.severity for i in bad_issues)
-        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06', 'L1-08'}
+        expected_rules = {'L1-01', 'L1-02', 'L1-03', 'L1-04', 'L1-05', 'L1-06', 'L1-08', 'L1-09', 'L1-10'}
         missing = expected_rules - rules_hit
         if missing:
             print(f'SELFTEST FAILED: missing rules {missing}, got {bad_issues}', file=sys.stderr)
@@ -491,8 +609,12 @@ def run_selftest() -> int:
         if len(meta_hits) < 2:
             print(f'SELFTEST FAILED: conversational meta-heading check did not fire: {bad_issues}', file=sys.stderr)
             return 1
+        cnt_hits = [i for i in bad_issues if i.rule == 'L1-02' and '個数表記' in i.message]
+        if not cnt_hits:
+            print(f'SELFTEST FAILED: count-quantifier heading check did not fire: {bad_issues}', file=sys.stderr)
+            return 1
 
-        # 2. Clean deck should produce 0 issues (including a single highlight metric + table)
+        # 2. Clean deck should produce 0 issues (including centered table & single highlight metric)
         clean_path = os.path.join(tmp, 'clean.pptx')
         prs2 = Presentation()
         prs2.slide_width = Inches(13.333)
@@ -503,11 +625,16 @@ def run_selftest() -> int:
         c2 = s2.shapes.add_textbox(Inches(0.6), Inches(1.5), Inches(11.0), Inches(1.2))
         c2.text_frame.text = '営業利益率は+7.9pt（+1.2億円）の改善を見込んでおります。'
         tbl2 = s2.shapes.add_table(2, 2, Inches(0.6), Inches(3.2), Inches(5.0), Inches(1.2))
-        tbl2.table.cell(0, 0).text = '項目'
-        tbl2.table.cell(0, 1).text = '金額（百万円）'
-        tbl2.table.cell(1, 0).text = '売上原価'
-        tbl2.table.cell(1, 1).text = '120'
+        for r_idx, vals in enumerate([('項目', '金額（百万円）'), ('売上原価', '120')]):
+            for c_idx, v in enumerate(vals):
+                cell = tbl2.table.cell(r_idx, c_idx)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                rr = cell.text_frame.paragraphs[0].add_run()
+                rr.text = v
+                rr.font.size = Pt(10.5)
         s2_b = prs2.slides.add_slide(prs2.slide_layouts[6])
+        h_ok = s2_b.shapes.add_textbox(Inches(0.6), Inches(0.4), Inches(6.0), Inches(0.5))
+        h_ok.text_frame.text = '直近3期の業績推移'
         single_kpi = s2_b.shapes.add_textbox(Inches(0.6), Inches(2.0), Inches(3.0), Inches(1.2))
         rp = single_kpi.text_frame.paragraphs[0].add_run()
         rp.text = '+1.2億円'
