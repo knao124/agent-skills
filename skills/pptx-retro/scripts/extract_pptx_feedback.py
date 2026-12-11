@@ -42,6 +42,7 @@ SIGNAL_BYTES = [
 
 USER_DECK_RE = re.compile(
     r'\.pptx\b|\.potx\b|pptx|スライド|投資委員会|IC資料|プレゼン|パワポ|パワーポイント|google\.com/presentation|'
+    r'メインメッセージ|中表紙|表紙|P\.\d+|'
     r'資料.*(?:作|直|修正|確認|見|改善|レビュー|構成|作成)|レポート.*(?:作|直|修正|スライド|pptx|構成)',
     re.I,
 )
@@ -74,10 +75,11 @@ NOISE_PREFIXES = (
     'Another Claude session sent a message:',
     'The following is the Codex agent history',
     'Context handoff (',
-    'You are in a side chat beside the main thread',
     '[Historical user;',
     'Update on pull request #',
 )
+
+SIDE_CHAT_USER_MSG_RE = re.compile(r'You are in a side chat beside the main thread.*?User message:\s*\n(.*)', re.S | re.I)
 
 USER_REQ_RE = re.compile(r'<user_request>(.*?)</user_request>', re.S)
 T3_INST_RE = re.compile(r'<t3_code_instructions>.*?</t3_code_instructions>', re.S)
@@ -156,6 +158,13 @@ def unwrap_user_text(raw: str) -> str:
         t = re.split(r'</USER_REQUEST>|<ADDITIONAL_METADATA>', t)[0]
         t = re.sub(r'^<USER_REQUEST>\s*', '', t.strip()).strip()
     t = re.split(r'</USER_REQUEST>|<ADDITIONAL_METADATA>|<t3_context\b', t)[0].strip()
+
+    # R-05: T3 Code side-chat turn 0 wraps the real human prompt after "User message:\n"
+    sm = SIDE_CHAT_USER_MSG_RE.search(t)
+    if sm:
+        t = sm.group(1).strip()
+    elif t.startswith('You are in a side chat beside the main thread'):
+        return ''
 
     cm = CITATIONS_RE.search(t)
     if cm:
@@ -332,7 +341,7 @@ def scan_antigravity(start_utc: datetime, end_utc: datetime, exclude_convs: set[
         full_path = path.replace('transcript.jsonl', 'transcript_full.jsonl')
         full_lines: list[str] | None = None
         turns = []
-        is_side_chat = 'You are in a side chat beside the main thread' in text_all[:8000]
+        is_side_chat = 'side chat beside the main thread' in text_all[:25000].lower()
         for idx, line in enumerate(text_all.splitlines()):
             if 'USER_INPUT' not in line:
                 continue
@@ -357,10 +366,12 @@ def scan_antigravity(start_utc: datetime, end_utc: datetime, exclude_convs: set[
                         raw = json.loads(full_lines[idx]).get('content') or raw
                     except Exception:
                         pass
+            if 'side chat beside the main thread' in raw.lower():
+                is_side_chat = True
             text = unwrap_user_text(raw)
             if text:
                 turns.append((ts.astimezone(JST), text, extract_attached_images(raw)))
-        if turns and USER_DECK_RE.search('\n'.join(t for _, t, _ in turns)):
+        if turns and (USER_DECK_RE.search('\n'.join(t for _, t, _ in turns)) or (is_side_chat and pptx_hits)):
             sessions.append({
                 'agent': 'antigravity',
                 'sid': conv_id[:12],
@@ -396,7 +407,14 @@ def run_selftest() -> int:
             f.write(json.dumps({'type': 'event_msg', 'timestamp': ts1, 'payload': {'type': 'user_message', 'message': 'スライドの日本語を直して sample.pptx'}}, ensure_ascii=False) + '\n')
             f.write(json.dumps({'type': 'event_msg', 'timestamp': ts2, 'payload': {'type': 'user_message', 'message': 'The following is the Codex agent history ...'}}, ensure_ascii=False) + '\n')
 
-        # Antigravity fixture with side-chat prefix + citation comment + attached image
+        # Antigravity fixture with side-chat turn-0 "User message:" wrapper + citation comment + attached image (R-05)
+        ag_turn0 = (
+            '<USER_REQUEST><t3_code_instructions>inst</t3_code_instructions>'
+            '<user_request>You are in a side chat beside the main thread.\n'
+            'Use t3_thread_read on thread 1234 to see live state.\n\n'
+            'User message:\n沿革のスライドのメインメッセージを直したい'
+            '</user_request><runtime_info>rt</runtime_info></USER_REQUEST>'
+        )
         ag_content = (
             '<USER_REQUEST><t3_code_instructions>inst</t3_code_instructions>'
             '<user_request>[assistant-quote-1] スライド直して [Attached image "img.png" is saved at: /tmp/sample.png]\n'
@@ -404,7 +422,7 @@ def run_selftest() -> int:
             '</user_request><runtime_info>rt</runtime_info></USER_REQUEST>'
         )
         with open(os.path.join(adir, 'transcript.jsonl'), 'w', encoding='utf-8') as f:
-            f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts1, 'content': '<USER_REQUEST><user_request>You are in a side chat beside the main thread.</user_request></USER_REQUEST>'}, ensure_ascii=False) + '\n')
+            f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts1, 'content': ag_turn0}, ensure_ascii=False) + '\n')
             f.write(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'created_at': ts2, 'content': ag_content}, ensure_ascii=False) + '\n')
 
         s_utc = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
@@ -418,13 +436,15 @@ def run_selftest() -> int:
         assert len(res[0]['turns']) == 2, f'claude turns mismatch: {res[0]["turns"]}'
         assert len(res[1]['turns']) == 1, f'codex noise not filtered: {res[1]["turns"]}'
         assert res[2]['is_side_chat'] is True, 'side chat not detected'
-        assert '3本柱とかダサいから削って' in res[2]['turns'][0][1], f'citation comment missing: {res[2]["turns"]}'
-        assert res[2]['turns'][0][2] == ['/tmp/sample.png'], f'image attachment missing: {res[2]["turns"][0][2]}'
+        assert len(res[2]['turns']) == 2, f'R-05 side-chat turn 0 dropped: {res[2]["turns"]}'
+        assert '沿革のスライドのメインメッセージを直したい' in res[2]['turns'][0][1], f'R-05 turn 0 text missing: {res[2]["turns"][0]}'
+        assert '3本柱とかダサいから削って' in res[2]['turns'][1][1], f'citation comment missing: {res[2]["turns"]}'
+        assert res[2]['turns'][1][2] == ['/tmp/sample.png'], f'image attachment missing: {res[2]["turns"][1][2]}'
         # R-04: $pptx-retro / /pptx-retro self-session filter unit check
         assert is_retro_self_session([(s_utc, '$pptx-retro', [])]) is True
         assert is_retro_self_session([(s_utc, '/pptx-retro 2026-12-01', [])]) is True
         assert is_retro_self_session([(s_utc, '投資委員会資料のpptxを作って', [])]) is False
-        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=1 side-chat turn with citation & image, R-04 retro-self filter ok)')
+        print('selftest ok (claude=2 turns, codex=1 turn, antigravity=2 side-chat turns w/ R-05 turn0 + citation & image, R-04 ok)')
         return 0
 
 
