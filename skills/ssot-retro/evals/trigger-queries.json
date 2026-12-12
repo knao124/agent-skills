@@ -1,0 +1,50 @@
+[
+  {
+    "query": "直近2週間のssot-craftセッションを振り返って、口頭試問の詰まりや第一原理監査の発見をルール化したい",
+    "should_trigger": true
+  },
+  {
+    "query": "ssot-retroを回して、過去のSSOT×口頭試問ログから汎用ルールと会社専用観点に分けて改善案を出して",
+    "should_trigger": true
+  },
+  {
+    "query": "render_views.pyに足すべき機械チェックや、dialogue-protocol.mdに反映すべき監査観点を過去セッションから洗い出して",
+    "should_trigger": true
+  },
+  {
+    "query": "ssot-retroの改善台帳を更新して、前回入れた口頭試問ルールが効いているか評価したい",
+    "should_trigger": true
+  },
+  {
+    "query": "Claude Code・Codex・Antigravity横断でfacts.yaml/thesis.yamlを使った壁打ちログを抽出し、脱色して抽象ルールを提案して",
+    "should_trigger": true
+  },
+  {
+    "query": "Review my recent ssot-craft sessions across agents, anonymize all case numbers, and propose updates to render_views.py and dialogue-protocol.md.",
+    "should_trigger": true
+  },
+  {
+    "query": "新しい案件のfacts.yamlとthesis.yamlを作って口頭試問を始めたい",
+    "should_trigger": false
+  },
+  {
+    "query": "直近1ヶ月のpptx資料作成セッションを振り返って、pptx_lint.pyに足すべきチェックを提案して",
+    "should_trigger": false
+  },
+  {
+    "query": "この案件のrender_views.pyを回して01_study_guide.mdと02_pitch_outline.mdを更新して",
+    "should_trigger": false
+  },
+  {
+    "query": "新しい投資委員会資料をPowerPoint（.pptx）で作成して",
+    "should_trigger": false
+  },
+  {
+    "query": "Claude Codeの作業時間を集計してPRコメント用の作業ログを作って",
+    "should_trigger": false
+  },
+  {
+    "query": "今週のSlack投稿から日報を作って",
+    "should_trigger": false
+  }
+]

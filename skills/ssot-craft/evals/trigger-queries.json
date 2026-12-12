@@ -1,0 +1,66 @@
+[
+  {
+    "query": "この案件の一次資料からSSOT（facts.yamlとthesis.yaml）を作って、理解用Viewと説明用Viewに分けて整理したい",
+    "should_trigger": true
+  },
+  {
+    "query": "理解するための資料と他人に説明する資料をごちゃ混ぜにしたくないので、正本を一元管理して口頭試問しながら自分の言葉に落としたい",
+    "should_trigger": true
+  },
+  {
+    "query": "ssot-craftを使って経営会議向けの提案ストーリーを壁打ちしたい。まずはfacts.yamlの整備から始めて",
+    "should_trigger": true
+  },
+  {
+    "query": "今のthesis.yamlがまだdraft_by_aiばかりなので、想定聞き手役になって1問ずつ口頭試問してowned_by_humanにしていきたい",
+    "should_trigger": true
+  },
+  {
+    "query": "render_views.pyを回して01_study_guide.mdと02_pitch_outline.mdを再生成し、未検証の先方申告が混ざっていないかチェックして",
+    "should_trigger": true
+  },
+  {
+    "query": "資料を暗記して自分の言葉で語れるようにしたい。View①とView②を分離するやり方で進めよう",
+    "should_trigger": true
+  },
+  {
+    "query": "投資検討資料の数字の違和感を第一原理で監査しながらSSOTを更新し、スライド作成前の骨子を固めたい",
+    "should_trigger": true
+  },
+  {
+    "query": "口頭試問しながら理解の穴と記憶のズレを埋めて、30秒で話せる暗記フック付きのpitch outlineを作りたい",
+    "should_trigger": true
+  },
+  {
+    "query": "Build a two-layer SSOT (facts.yaml and thesis.yaml) for this due-diligence case so I can study comprehensively and practice my executive pitch closed-book.",
+    "should_trigger": true
+  },
+  {
+    "query": "過去のssot-craftセッションを振り返って、自分の詰まりや発見をルール化・改善台帳更新したい",
+    "should_trigger": false
+  },
+  {
+    "query": "合意済みの構成案からPowerPoint（.pptx）スライドを生成して、pptx_lint.pyとPDF目視確認までやって",
+    "should_trigger": false
+  },
+  {
+    "query": "この技術書PDFを精読代替の読書ノート（ロジックツリー・概念台帳・自己テスト）にまとめて",
+    "should_trigger": false
+  },
+  {
+    "query": "このREADME.mdの日本語を推敲して読みやすく直して",
+    "should_trigger": false
+  },
+  {
+    "query": "直近1ヶ月のpptx作成ダメ出しログを抽出してpptx_lint.pyにルールを足したい",
+    "should_trigger": false
+  },
+  {
+    "query": "今開いているGitHub PRの日本語本文を作成して",
+    "should_trigger": false
+  },
+  {
+    "query": "最新の業界動向を一次資料ベースでディープリサーチして比較表を作って",
+    "should_trigger": false
+  }
+]

@@ -1,0 +1,112 @@
+---
+name: ssot-craft
+description: Use this skill when structuring complex topics, M&A/investment evaluations, executive proposals, or strategy briefs by separating a comprehensive learning view (View 1) from a concise, decision-driven explanation view (View 2) backed by a two-layer Single Source of Truth (ssot/facts.yaml + ssot/thesis.yaml). Drives automated View rendering and consistency checks (render_views.py), interactive closed-book oral-exam calibration (draft_by_ai -> calibrating -> owned_by_human) to deepen understanding and memorization, and first-principles auditing back to primary sources before handing off to slide creation (such as pptx-craft). Do not use for analyzing past ssot-craft sessions to evolve rules (use ssot-retro instead) or for final PowerPoint layout generation alone (use pptx-craft).
+license: MIT
+---
+
+# ssot-craft: SSOT × 口頭試問による「理解・思考・暗記・説明資料」同時精緻化スキル
+
+「自分が全体像を把握・学習するための資料（**View①：網羅・足し算**）」と「他人に説明して意思決定を得るための資料（**View②：引き算・自分の言葉で語れる＆暗記**）」を直列にコピペ・圧縮するのではなく、**2 層の正本（SSOT：`facts.yaml` ＋ `thesis.yaml`）から別々の View を自動生成し、口頭試問と第一原理監査を通じて自分の理解・暗記・資料精度を同時に高める**ための汎用スキル。
+
+---
+
+## なぜこの進め方が必要か
+
+- **情報の向きが逆**：View①（理解用）は「ファクト → 構造」のボトムアップ（足し算）。View②（説明用）は「聞き手に求める意思決定 → 最小限のファクト」のトップダウン（引き算）。View①をそのまま要約・整形すると主張がボケる。
+- **「読んでわかる」と「口で語れる」は別回路**：AI が整えた資料を眺めるだけでは自分の頭を通らず、暗記もできず、集計ノイズやロジックの歪みも見抜けない。
+- **SSOT 一元管理でズレを根絶**：一次資料から得た事実（`facts.yaml`）と、対話を通じて自分の言葉に落とした主張（`thesis.yaml`）を分離管理し、View①・View②・View③（暗記ドリル）を機械生成することで、更新漏れ・数値不整合・未検証事実の無自覚な断定を防ぐ。
+
+---
+
+## 全体構造（2 層 SSOT → 3 View）
+
+```text
+<project-dir>/
+├── ssot/
+│   ├── facts.yaml          # Fact層：検証済み事実・未検証申告・推論試算・要確認（ID・区分・出典・更新日）
+│   └── thesis.yaml         # Thesis層：聞き手・意思決定・ビート骨格・30秒フック・引き算・成熟状態
+├── views/                  # すべて render_views.py による自動生成（直接編集しない）
+│   ├── 01_study_guide.md   # View①：理解用（facts.yaml を領域別に網羅展開＋要確認一覧）
+│   ├── 02_pitch_outline.md # View②：説明用（thesis.yaml を骨格に引用Fact・整合チェック・進捗を展開）
+│   └── 03_qa_drill.md      # View③：口頭試問・暗記ドリル（問題編と解答・返し編を分離）
+└── README.md               # プロジェクト固有の運用メモ
+```
+
+詳細なスキーマ仕様・機械チェック一覧は [references/schema-and-views.md](references/schema-and-views.md) を参照する。
+
+---
+
+## 実行ワークフロー（4 フェーズ）
+
+### Phase 0: 目的・聞き手・作業フォルダの確定
+
+1. テーマ・対象案件名、View②の**想定聞き手**（例：経営会議、投資委員会、顧客役員）、**求める意思決定**（何を承認・合意してほしいか）を 1〜2 文で確定する。
+2. SSOT を配置するプロジェクトディレクトリを確認する（既存フォルダに `ssot/` が無ければ同梱スクリプトで初期化する）。
+
+```bash
+python3 scripts/render_views.py init <project-dir> --title "<案件・テーマ名>"
+```
+
+### Phase 1: 一次資料からの Fact 整備 ＆ View①生成（足し算・ボトムアップ）
+
+1. 一次資料（PDF、Excel、議事録、公式統計、コード・仕様書など）から事実を抽出し、`ssot/facts.yaml` に登録する。
+   - 各 Fact に一意の `id`（例：`F-FIN-01`）、`domain`、`epistemic`（`fact` / `unverified_claim` / `estimate` / `open_question`）、`label`、`value`、`detail`、`source`、`updated_at` を必ず付ける。
+   - **検証済み事実（`fact`）** と **外部申告・未検証（`unverified_claim`）**、**自社推論・試算（`estimate`）**、**未確認論点（`open_question`）** を厳格に分ける。
+2. 想定聞き手の疑問の流れに沿って `ssot/thesis.yaml` に暫定ビート（目安 4〜8 ビート）を起票する。
+   - 初回はすべて `status: draft_by_ai` とし、各ビートに `audience_question`、`core_message`、`speaker_cue`、`fact_refs`、`what_we_cut`、`anticipated_pushback` を仮置きする。
+3. レンダリング＆整合チェックを実行し、View①・View②・View③を生成する。
+
+```bash
+python3 scripts/render_views.py --project <project-dir>
+```
+
+- **原則**：`views/` 配下のファイルは直接編集しない。修正は必ず `ssot/facts.yaml` または `ssot/thesis.yaml` に対して行い、`render_views.py` で再生成する。
+
+### Phase 2: 口頭試問 ＆ 第一原理監査ループ（理解＋思考＋暗記＋SSOT強化）
+
+いきなりスライド化せず、ビートごとに AI が**想定聞き手役**となって口頭試問を回す。詳細な進め方とチェック観点は [references/dialogue-protocol.md](references/dialogue-protocol.md) に従う。
+
+1. **1〜2 問ずつ投げる（一気に全部聞かない）**：
+   - ユーザーには **「資料を閉じた状態・雑な箇条書きや話し言葉のまま」** で答えてもらう。
+   - 初回は「冒頭 30 秒の結論（Beat 1）」と「今の理解の棚卸し（自信がある所／詰まりそうな所）」から入るのが有効。
+2. **ユーザーの言葉で `thesis.yaml` を上書きする（AI 仮置きを捨てる）**：
+   - AI が無難に置いたフレーム（例：教科書的な定量指標推し）よりも、ユーザー自身の判断軸・優先順位・リアルな語彙を最優先で `core_message` と `speaker_cue` に反映する。
+3. **記憶と SSOT のズレ・穴をピンポイント補正する**：
+   - ユーザーの回答に対し、「合っている骨格」「本番で突っ込まれるズレ（1〜2 点）」「裏付けの穴（1 点）」を切り分け、覚えやすい丸め数字・暗記フック（`speaker_cue`）を添える。
+4. **第一原理のツッコミが出たら、その場で止めて一次資料まで監査する**：
+   - ユーザーから数値の違和感・基準のズレ・具体手段の疑問（「これ 2 倍づけのノイズでは？」「分析と施策で配賦基準が違わない？」「具体的にどうやって実現するの？」等）が出たら、**次のラウンドへ進まず一次資料や公的統計まで遡って検算・裏取り**する。
+   - モデルや集計の歪みが見つかったら、言い訳せず **SSOT 自体（`facts.yaml` / `thesis.yaml`）を修正・拡充**し、`render_views.py` で両 View を即再生成する。
+   - 現時点で裏付けが取れない事項は、無理に埋めず **`epistemic: open_question`（DD・確認事項）** として `facts.yaml` に明示的に残す。
+5. **成熟状態を段階的に昇格させる**：
+   - `draft_by_ai`（🤖 AI 仮置き）→ ユーザー回答を反映し数字・論理を突合中なら `calibrating`（🟡 突合中）→ ユーザーが腹落ちし自分の口で語れると確認できたら `owned_by_human`（✅ 確定済）へ昇格する。
+   - **勝手に `owned_by_human` へ上げない**（必ずユーザーの腹落ち確認を経る）。
+
+### Phase 3: リハーサル ＆ 成果物への接続（`pptx-craft` 等）
+
+1. 全ビート（または対象ビート）が `owned_by_human` に到達したら、整合チェックを厳格モードで通す。
+
+```bash
+python3 scripts/render_views.py check --project <project-dir>
+```
+
+   - **FAIL（参照切れ・ID 重複・必須項目欠落等）が 0 件** であること。
+   - **WARN（`unverified_claim` / `open_question` の引用、プレースホルダ残存等）** をすべて確認し、説明時の但し書き（例：「未検証・DD 確認要」）が `core_message` / `anticipated_pushback` に織り込まれていることを確認する。
+2. 必要に応じ、`views/03_qa_drill.md` を使って資料を見ずに 3 分通し説明＆意地悪ツッコミのリハーサルを行う。
+3. スライド（`.pptx`）へ展開する場合は、**`views/02_pitch_outline.md` と `ssot/facts.yaml` を `pptx-craft` のテキスト構成案ゲート（A-2）へそのまま渡す**：
+   - 各 Beat の `core_message` をスライドのメインメッセージの起点にする。
+   - `what_we_cut` に挙げた情報や View②未引用 Fact は本編へ戻さず、必要最小限だけを Appendix へ配置する。
+   - スライド生成・Lint・視覚監査・PDF 出力は `pptx-craft` の手順に従う。
+
+---
+
+## 厳守事項（ガードレール）
+
+- **View①をそのまま説明用に圧縮しない**：View②は必ず `thesis.yaml`（聞き手の疑問と自分の判断）から組み立てる。
+- **未検証情報を確定事実のように語らせない**：`unverified_claim` や `open_question` を View②で引用する場合は、`render_views.py` の警告に従い必ず留保・確認計画を添える。
+- **出力のたびに `render_views.py` を回す**：`facts.yaml` / `thesis.yaml` を更新したら必ず再生成し、進捗（`X / N ビート確定済`）と整合チェック結果を最新に保つ。
+
+---
+
+## 事後・定期ループとの連携（`ssot-retro`）
+
+- 案件・テーマが一区切りついた後や 2 週間ごとに **`ssot-retro`** を実行し、実践中の詰まり・口頭試問で効いた問い・第一原理で見抜いた新たな歪みパターンを脱色・抽象化して、本スキル（`SKILL.md` / `references/` / `scripts/render_views.py`）およびローカル改善台帳へ還元する。
