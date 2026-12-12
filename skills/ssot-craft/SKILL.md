@@ -51,7 +51,8 @@ python3 scripts/render_views.py init <project-dir> --title "<案件・テーマ�
 
 1. 一次資料（PDF、Excel、議事録、公式統計、コード・仕様書など）から事実を抽出し、`ssot/facts.yaml` に登録する。
    - 各 Fact に一意の `id`（例：`F-FIN-01`）、`domain`、`epistemic`（`fact` / `unverified_claim` / `estimate` / `open_question`）、`label`、`value`、`detail`、`source`、`updated_at` を必ず付ける。
-   - **検証済み事実（`fact`）** と **外部申告・未検証（`unverified_claim`）**、**自社推論・試算（`estimate`）**、**未確認論点（`open_question`）** を厳格に分ける。
+   - **検証済み事実（`fact`）** と **外部申告・未検証（`unverified_claim`）**、**自社推論・試算（`estimate`）**、**棚上げ疑問・未確認論点（`open_question`）** を厳格に分ける。
+   - `pptx-craft` の Phase ①（情報理解フェーズ：理解用 PPTX の 2 層スライド構造）と併用する場合は、任意フィールド `slide_id`（Atomic スライドとの 1:1 対応 ID）と `chart_pattern`（`pptx-craft` の `references/chart-patterns.md` 形式名）を併記しておくと後続の引用・再構成がスムーズになる（非 PPTX 用途では省略可）。
 2. 想定聞き手の疑問の流れに沿って `ssot/thesis.yaml` に暫定ビート（目安 4〜8 ビート）を起票する。
    - 初回はすべて `status: draft_by_ai` とし、各ビートに `audience_question`、`core_message`、`speaker_cue`、`fact_refs`、`what_we_cut`、`anticipated_pushback` を仮置きする。
 3. レンダリング＆整合チェックを実行し、View①・View②・View③を生成する。
@@ -92,10 +93,11 @@ python3 scripts/render_views.py check --project <project-dir>
    - **FAIL（参照切れ・ID 重複・必須項目欠落等）が 0 件** であること。
    - **WARN（`unverified_claim` / `open_question` の引用、プレースホルダ残存等）** をすべて確認し、説明時の但し書き（例：「未検証・DD 確認要」）が `core_message` / `anticipated_pushback` に織り込まれていることを確認する。
 2. 必要に応じ、`views/03_qa_drill.md` を使って資料を見ずに 3 分通し説明＆意地悪ツッコミのリハーサルを行う。
-3. スライド（`.pptx`）へ展開する場合は、**`views/02_pitch_outline.md` と `ssot/facts.yaml` を `pptx-craft` のテキスト構成案ゲート（A-2）へそのまま渡す**：
+3. スライド（`.pptx`）へ展開する場合は、**`views/02_pitch_outline.md` と `ssot/facts.yaml` を `pptx-craft` の Phase ②（他人への説明フェーズ：構成案ゲート ②-2）へそのまま渡す**（非 PPTX 用途の会議メモ・口頭ブリーフは本スキル単体で完結させてよい）：
    - 各 Beat の `core_message` をスライドのメインメッセージの起点にする。
-   - `what_we_cut` に挙げた情報や View②未引用 Fact は本編へ戻さず、必要最小限だけを Appendix へ配置する。
-   - スライド生成・Lint・視覚監査・PDF 出力は `pptx-craft` の手順に従う。
+   - `pptx-craft` Phase ①で理解用 PPTX（集約説明 Synthesis スライド ＋ 事実・疑問 Atomic スライド群）を作成済みなら、ゼロから書き直さず、また理解用を単純圧縮せず、Beat の `fact_refs` / 任意の `slide_refs` に基づいて **Phase ①資産を ID 引用・組み替え・引き算** する。
+   - `what_we_cut` に挙げた情報や View②未引用 Fact は本編へ戻さず、想定ツッコミ（`anticipated_pushback`）に備える最小限だけを Appendix へ配置する。
+   - 図表選定（`chart-patterns.md`）・スライド生成・Lint・視覚監査・PDF 出力は `pptx-craft` の手順に従う。
 
 ---
 

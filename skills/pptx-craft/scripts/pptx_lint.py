@@ -64,6 +64,19 @@ SLOP_PATTERNS = [
     (re.compile(r'[（(]\s*何をするか\s*[）)]|どんな会社を.{0,12}どう買うか|そのための\s*PL'), '構成ガイド・会話調のメタ見出しが残っています（内容を表す見出しへ変更してください）'),
 ]
 
+# L1-02: Untranslated internal design / SSOT jargon leaked onto Japanese slides (WARN)
+JP_CHAR_RE = re.compile(r'[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff]')
+INTERNAL_JARGON_PATTERNS = [
+    (
+        re.compile(r'\b(?:draft_by_ai|owned_by_human|unverified_claim|open_question|fact_refs|what_we_cut|speaker_cue|audience_question|epistemic)\b'),
+        '内部管理の英語キー・ステータス名がスライド面に直書きされています（初見の日本人に伝わる日本語へ翻訳してください）',
+    ),
+    (
+        re.compile(r'\b(?:Atomic\s*(?:Slide|スライド|[A-Z]-\d+)|Synthesis\s*(?:Slide|スライド|[A-Z]-\d+)|Beat\s*(?:[B\d]|骨格))\b', re.I),
+        '内部設計の英語ラベル（Atomic/Synthesis/Beat）がスライド面に残っています（事実スライド・集約スライド・説明のまとまり等の日本語へ翻訳してください）',
+    ),
+]
+
 # L1-02: Unnatural count-quantifier AI headings in short titles/box headers (WARN)
 COUNT_HEADING_SLOP_RE = re.compile(
     r'(?:\d+|[０-９]+|[二三四五六七八九])\s*(?:本柱|段階の|つの|シナリオ|観点|条件)'
@@ -314,6 +327,11 @@ def lint_pptx(
                     m = pat.search(txt)
                     if m:
                         issues.append(Issue('WARN', 'L1-02', s_idx, f'{msg}: 「{m.group(0)}」'))
+                if JP_CHAR_RE.search(txt):
+                    for pat, msg in INTERNAL_JARGON_PATTERNS:
+                        m = pat.search(txt)
+                        if m:
+                            issues.append(Issue('WARN', 'L1-02', s_idx, f'{msg}: 「{m.group(0)}」'))
                 # L1-02: Cover/divider page-count metadata & 3-segment pipe eyebrow
                 m_pc = COVER_PAGE_COUNT_RE.search(txt)
                 if m_pc:
@@ -672,6 +690,9 @@ def run_selftest() -> int:
             bar.fill.solid()
             bar.fill.fore_color.rgb = RGBColor(0x1D, 0x4E, 0xD8)
 
+        # Add internal English jargon on Japanese slide (L1-02 WARN)
+        jargon_tb = s.shapes.add_textbox(Inches(0.6), Inches(6.2), Inches(6.0), Inches(0.4))
+        jargon_tb.text_frame.text = 'Atomic A-01 の状態は draft_by_ai です'
         prs.save(bad_path)
         bad_issues = lint_pptx(bad_path, audience='external', external_names=['テスト社'])
         rules_hit = {i.rule for i in bad_issues}
@@ -696,6 +717,10 @@ def run_selftest() -> int:
         hbar_hits = [i for i in bad_issues if i.rule == 'L1-10' and '短い飾り横線' in i.message]
         if not hbar_hits:
             print(f'SELFTEST FAILED: floating horizontal mini-bar check did not fire: {bad_issues}', file=sys.stderr)
+            return 1
+        jargon_hits = [i for i in bad_issues if i.rule == 'L1-02' and ('内部管理の英語キー' in i.message or '内部設計の英語ラベル' in i.message)]
+        if len(jargon_hits) < 2:
+            print(f'SELFTEST FAILED: internal jargon check did not fire: {bad_issues}', file=sys.stderr)
             return 1
 
         # 2. Clean deck should produce 0 issues (including centered table & single highlight metric)

@@ -42,7 +42,7 @@ skills/
 | `gcloud-repo-config` | repo ごとの `gcloud` named configuration を安全に初期設定、検証、利用する | repo 固有の `gcloud` named configuration、`.codex/gcloud.local.toml`、`CLOUDSDK_ACTIVE_CONFIG_NAME`、service account impersonation の設定や利用を頼まれたとき |
 | `issue-commander` | T3 Codeで親イシューの依存関係を整理し、役割ごとにモデルを割り当てて作業スレッドを調整する | 親イシューの司令塔、サブイシューの並行進行、担当スレッド間の引き継ぎや進捗確認を頼まれたとき |
 | `meeting-minutes` | 会議録画・文字起こし・会議ツールURLから共有用の日本語議事録を作る | Notta/Zoom/Teams/Google Meet等の録画や文字起こしから、議事・決定内容・TODOつき議事録を頼まれたとき |
-| `pptx-craft` | テキスト構成案ゲート、1メッセージ1スライド原則、`pptx_lint.py`による層1機械検査、独立レビューとPDF視覚確認でPPTX資料を作成する | 投資委員会資料・レポート・社外提案資料などのPPTX作成、修正、機械チェック、レビューを頼まれたとき |
+| `pptx-craft` | 2フェーズ運用（①理解用PPTX＋質疑応答ループ／②口頭試問＋引用再構成）、2層スライド構造（Atomic＋Synthesis）、`chart-patterns.md`（8分類・52形式）、`pptx_lint.py`、独立レビューとPDF視覚確認でPPTX資料を作成する | 複雑な案件の理解用PPTX＋対人説明用PPTXの2段階作成、投資委員会資料・レポート・社外提案資料の作成、図表選定、機械チェック、レビューを頼まれたとき |
 | `pptx-retro` | Claude Code・Codex・Antigravity横断でPPTX作成時の指摘ログを抽出し、脱色・抽象化して汎用/会社専用ルールと改善台帳を更新する | 過去のスライド作成セッションの振り返り、ダメ出しのルール化・Lint化、改善台帳の更新を頼まれたとき |
 | `publish-to-public` | ローカルHTMLを `knao124/public` に配置し、index/README導線更新、push、公開URL検証まで行う | HTMLを公開して、これを公開して、publicに公開、GitHub Pagesに載せて、と頼まれたとき |
 | `reading-note` | 本やPDFを初見者の入口質問、ロジックツリー詳細、重要主張台帳、重要概念台帳、自己テスト、差分監査で精読代替ノート化する | 精読ノート、読書ノート、論理復元、本/PDFを深く理解したい、そもそも用語、ロジックツリー、登場概念・理解ゴール・本との差分監査を頼まれたとき |
@@ -160,6 +160,13 @@ Codexで毎回適用する場合は、インストール後に`~/.codex/AGENTS.m
 ```
 
 `gh skill install`は既存のyomiyasuや`AGENTS.md`を自動で変更しない。元に戻す場合は、退避しておいたスキルと適用設定を復元する。
+
+### pptx-craft / ssot-craft（2 フェーズ × 2 層スライド運用ガイド）
+
+`ssot-craft`（土台：正本台帳・口頭試問）、`pptx-craft`（理解用＋対人説明用スライド作成・図表選定 8 分類 52 形式・常時品質ゲート）、および `ssot-retro` / `pptx-retro` の全体構造を解説した資料を以下に置いている（`pptx-craft` 自身の Phase ① 理解用資料として作成）。
+
+- 解説スライド（PDF）：[docs/pptx-craft-two-phase-guide.pdf](docs/pptx-craft-two-phase-guide.pdf)
+- 全頁対応テキスト（Markdown）：[docs/pptx-craft-two-phase-guide.md](docs/pptx-craft-two-phase-guide.md)
 
 ### Antigravity グローバルルール（Drive / Gmail / Slack / Notion の委譲）
 

@@ -4,7 +4,15 @@
     "should_trigger": true
   },
   {
-    "query": "この調査レポートをPowerPointスライドにして、独立レビューとPDF化までやって",
+    "query": "一次資料が多いので、まず理解用PPTXをAtomicスライドと集約スライドの2層で作って、質疑応答しながら深めたい",
+    "should_trigger": true
+  },
+  {
+    "query": "Phase 1の理解用PPTXとfacts.yamlが固まったので、口頭試問でストーリーを作って経営会議向けの対人説明用PPTXに再構成したい",
+    "should_trigger": true
+  },
+  {
+    "query": "この調査レポートをPowerPointスライドにして、最適な図表選定と独立レビュー・PDF化までやって",
     "should_trigger": true
   },
   {
@@ -12,11 +20,15 @@
     "should_trigger": true
   },
   {
-    "query": "出来上がったdeck.pptxをlintして、AIスロップやはみ出しがないか点検して",
+    "query": "出来上がったdeck.pptxをlintして、AIスロップやはみ出し、3秒で読めないグラフがないか点検して",
     "should_trigger": true
   },
   {
     "query": "過去60日のセッションログからpptxへのダメ出しを抽出してルールを改善したい",
+    "should_trigger": false
+  },
+  {
+    "query": "スライドは作らずに、MarkdownのSSOT（facts.yamlとthesis.yaml）と口頭試問ドリルだけで自分の理解を整理したい",
     "should_trigger": false
   },
   {

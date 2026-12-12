@@ -153,6 +153,7 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
 
     facts = facts_doc.get("facts")
     fact_map: dict[str, dict[str, Any]] = {}
+    slide_ids: set[str] = set()
     if not isinstance(facts, list) or not facts:
         issues.append(Issue("S1-04", "FAIL", "facts.yaml: `facts` が空または配列ではありません"))
         facts = []
@@ -168,6 +169,18 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
             if fid in fact_map:
                 issues.append(Issue("S1-01", "FAIL", f"重複Fact ID: `{fid}`"))
             fact_map[fid] = fact
+
+            sid = str(fact.get("slide_id", "") or "").strip()
+            if sid:
+                if sid in slide_ids:
+                    issues.append(
+                        Issue(
+                            "S1-01",
+                            "FAIL",
+                            f"重複Slide ID: `{sid}`（Fact `{fid}`：Atomicスライドは 1 Fact = 1 Slide で一意にしてください）",
+                        )
+                    )
+                slide_ids.add(sid)
 
             for req_key in ("domain", "epistemic", "label", "value", "detail", "source", "updated_at"):
                 if not str(fact.get(req_key, "")).strip():
@@ -364,6 +377,15 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
             lines.append(f"- **要点**: {f['value']}")
             lines.append(f"- **詳細**: {f['detail']}")
             lines.append(f"- **出所**: {f['source']}（更新: {f['updated_at']}）")
+            sid = str(f.get("slide_id", "") or "").strip()
+            chart_pat = str(f.get("chart_pattern", "") or "").strip()
+            if sid or chart_pat:
+                meta_parts = []
+                if sid:
+                    meta_parts.append(f"Slide ID: `{sid}`")
+                if chart_pat:
+                    meta_parts.append(f"推奨図表: {chart_pat}")
+                lines.append(f"- **Atomicスライド**: {' / '.join(meta_parts)}")
             lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
@@ -411,6 +433,18 @@ def render_pitch_outline(
         lines.append(f"- **暗記・口頭説明フック（30秒）**: {b['speaker_cue']}")
         lines.append(f"- **あえて捨てた情報（引き算）**: {b.get('what_we_cut', '')}")
         lines.append(f"- **想定ツッコミ＆返し**: {b.get('anticipated_pushback', '')}")
+        slide_refs = b.get("slide_refs")
+        beat_chart = str(b.get("chart_pattern", "") or "").strip()
+        if (isinstance(slide_refs, list) and slide_refs) or beat_chart:
+            pptx_parts = []
+            if isinstance(slide_refs, list) and slide_refs:
+                refs_fmt = ", ".join(f"`{str(r).strip()}`" for r in slide_refs if str(r).strip())
+                if refs_fmt:
+                    pptx_parts.append(f"引用スライド: {refs_fmt}")
+            if beat_chart:
+                pptx_parts.append(f"推奨図表: {beat_chart}")
+            if pptx_parts:
+                lines.append(f"- **PPTX再構成メモ**: {' / '.join(pptx_parts)}")
         lines.append("")
         lines.append("### 裏付けファクト（`ssot/facts.yaml` から自動引用）")
         for ref in b.get("fact_refs", []):
@@ -419,7 +453,15 @@ def render_pitch_outline(
                 lines.append(f"- ⚠️ `{ref}`: MISSING IN SSOT")
             else:
                 badge = badges.get(f["epistemic"], f"【{f['epistemic']}】")
-                lines.append(f"- `{ref}` {badge} **{f['label']}**: {f['value']}")
+                sid = str(f.get("slide_id", "") or "").strip()
+                chart_pat = str(f.get("chart_pattern", "") or "").strip()
+                extra = []
+                if sid:
+                    extra.append(f"Slide: `{sid}`")
+                if chart_pat:
+                    extra.append(f"図表: {chart_pat}")
+                suffix = f" [{' / '.join(extra)}]" if extra else ""
+                lines.append(f"- `{ref}` {badge} **{f['label']}**: {f['value']}{suffix}")
         lines.append("")
 
     if issues:
@@ -778,7 +820,77 @@ def run_selftest() -> int:
         legacy_codes = {i.code for i in validate(legacy_facts, legacy_thesis)}
         assert "S1-06" in legacy_codes, f"Legacy seller_claim not flagged: {legacy_codes}"
 
-    print("selftest ok (init, render 3 views, S1-01..S1-12 checks, legacy epistemic alias)")
+        # Optional pptx-craft metadata (slide_id, chart_pattern, slide_refs) & duplicate slide_id check
+        pptx_facts = {
+            "meta": {"project_name": "PptxBridge", "as_of": "2026-04-01"},
+            "domains": [{"id": "d1", "title": "D1", "summary": "S1"}],
+            "facts": [
+                {
+                    "id": "F-P1",
+                    "domain": "d1",
+                    "epistemic": "fact",
+                    "label": "増減要因",
+                    "value": "+100",
+                    "detail": "詳細",
+                    "source": "実績",
+                    "updated_at": "2026-04-01",
+                    "slide_id": "A-01",
+                    "chart_pattern": "発散棒",
+                },
+                {
+                    "id": "F-P2",
+                    "domain": "d1",
+                    "epistemic": "open_question",
+                    "label": "棚上げ疑問",
+                    "value": "未確定",
+                    "detail": "追加確認待ち",
+                    "source": "議事録",
+                    "updated_at": "2026-04-01",
+                    "slide_id": "A-02",
+                    "chart_pattern": "決定木",
+                },
+            ],
+        }
+        pptx_thesis = {
+            "meta": {"deck_title": "PptxBridge", "audience": "Board", "decision_asked": "Go"},
+            "beats": [
+                {
+                    "id": "B-1",
+                    "order": 1,
+                    "title": "結論",
+                    "status": "owned_by_human",
+                    "audience_question": "Q",
+                    "core_message": "M",
+                    "speaker_cue": "C",
+                    "fact_refs": ["F-P1"],
+                    "what_we_cut": "X",
+                    "anticipated_pushback": "Y",
+                    "slide_refs": ["S-01", "A-01"],
+                    "chart_pattern": "ウォーターフォール",
+                }
+            ],
+        }
+        pptx_issues = validate(pptx_facts, pptx_thesis)
+        assert not [i for i in pptx_issues if i.severity == "FAIL"], f"Unexpected FAIL: {pptx_issues}"
+        pptx_study = render_study_guide(pptx_facts)
+        pptx_pitch = render_pitch_outline(pptx_facts, pptx_thesis, pptx_issues)
+        assert "Slide ID: `A-01`" in pptx_study and "推奨図表: 発散棒" in pptx_study
+        assert "引用スライド: `S-01`, `A-01`" in pptx_pitch and "推奨図表: ウォーターフォール" in pptx_pitch
+        assert "[Slide: `A-01` / 図表: 発散棒]" in pptx_pitch
+
+        dup_slide_facts = {
+            **pptx_facts,
+            "facts": [
+                pptx_facts["facts"][0],
+                {**pptx_facts["facts"][1], "slide_id": "A-01"},
+            ],
+        }
+        dup_issues = validate(dup_slide_facts, pptx_thesis)
+        assert any(i.code == "S1-01" and "Slide ID" in i.message for i in dup_issues), (
+            f"Duplicate slide_id not flagged: {dup_issues}"
+        )
+
+    print("selftest ok (init, render 3 views, S1-01..S1-12 checks, legacy epistemic alias, optional pptx metadata)")
     return 0
 
 

@@ -70,4 +70,4 @@
 1. `python3 scripts/render_views.py check --project <project-dir>` で **FAIL 0 件**。
 2. `S1-06`（未検証申告）と `S1-07`（要確認論点）の警告について、説明時の留保表現が `thesis.yaml` に入っている。
 3. `views/02_pitch_outline.md` のビート一覧をそのまま声に出して読み、ストーリーの因果リレーが 1 本の線として繋がる。
-4. `pptx-craft` の Outline Gate（A-2）では、`views/02_pitch_outline.md` の各 Beat を起点に 1 事実・1 メインメッセージ＝1 スライドへ展開し、`what_we_cut` や未引用 Fact を無断で本編へ戻さない（必要なら Appendix へ逃がす）。
+4. `pptx-craft` の Phase ② 構成案ゲート（②-2）では、`views/02_pitch_outline.md` の各 Beat を起点に、Phase ①の理解用 PPTX（集約説明 Synthesis スライド＋事実・疑問 Atomic スライド群）がある場合はそれらを **ID 引用・組み替え・引き算** して 1 メインメッセージ＝1 スライドへ再構成する（単発作成時も 1 事実・1 メインメッセージ＝1 スライドへ展開）。`what_we_cut` や未引用 Fact を無断で本編へ戻さない（想定ツッコミに備える最小限だけ Appendix へ逃がす）。

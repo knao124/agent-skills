@@ -19,6 +19,8 @@ beats:
       - F-RISK-02
     what_we_cut: "全8拠点の伝票件数内訳やカスタム帳票18種の個別リスト（まずは投資枠と段階決裁の安全性を握る）"
     anticipated_pushback: "なぜ今着手する必要があるのか？ → 来年3月の保守延長で年600万円の追加負担が発生するため、今春にPoCを終える必要がある（F-BASE-01）。"
+    # slide_refs: ["S-01", "A-01"]       # (任意・pptx-craft Phase ②連携) 引用元スライドID
+    # chart_pattern: "ウォーターフォール" # (任意・pptx-craft連携) 推奨図表形式
 
   - id: B-02
     order: 2

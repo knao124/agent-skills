@@ -33,6 +33,9 @@ facts:
     detail: "背景・算式・内訳・前提条件（View①で網羅確認するための詳細）"
     source: "一次出典（資料名・シート名・ページ・統計名など）"
     updated_at: "YYYY-MM-DD"
+    # 以下は任意（pptx-craft Phase ①連携時のみ使用・非PPTX用途では省略可）
+    slide_id: "A-01"          # 理解用PPTXのAtomicスライドID（1 Fact = 1 Slide で一意）
+    chart_pattern: "発散棒"   # pptx-craft references/chart-patterns.md の推奨図表形式
 ```
 
 ### 情報区分（`epistemic`）の使い分け
@@ -72,6 +75,11 @@ beats:
       - F-OV-01
     what_we_cut: "View②であえて捨てた情報・後回しにした細部（引き算の明示）"
     anticipated_pushback: "想定ツッコミ → 返し方（根拠 Fact ID つき）"
+    # 以下は任意（pptx-craft Phase ②引用・再構成時のみ使用・非PPTX用途では省略可）
+    slide_refs:               # Phase ①の集約説明スライド（Synthesis）やAtomicスライドの引用元ID
+      - S-01
+      - A-01
+    chart_pattern: "ウォーターフォール"  # このBeatをスライド化する際の推奨図表形式
 ```
 
 ### 成熟状態（`status`）の遷移ルール
@@ -92,8 +100,8 @@ beats:
    - `facts.yaml` の全 Fact を `domains` ごとに網羅展開し、情報区分別の件数と `open_question` 一覧を先頭に表示する。
    - 「自分が全体像を理解・復習するための倉庫」であり、このまま他人に説明しない。
 2. **`views/02_pitch_outline.md`（View②：説明用）**
-   - `thesis.yaml` のビート順に、30 秒エレベーターピッチ一覧表・各ビートの詳細・自動引用された裏付け Fact・自分の言葉化進捗（`X / N ビート確定済`）・SSOT 整合チェック結果を出力する。
-   - そのまま説明用カンペになり、かつ `pptx-craft` のテキスト構成案ゲート（A-2）への入力になる。
+   - `thesis.yaml` のビート順に、30 秒エレベーターピッチ一覧表・各ビートの詳細・自動引用された裏付け Fact（任意の `slide_id` / `chart_pattern` / `slide_refs` があれば併記）・自分の言葉化進捗（`X / N ビート確定済`）・SSOT 整合チェック結果を出力する。
+   - そのまま説明用カンペになり、かつ `pptx-craft` Phase ②のテキスト構成案ゲート（ID 引用・再構成・引き算）への入力になる。
 3. **`views/03_qa_drill.md`（View③：口頭試問・暗記ドリル）**
    - 前半に「問題編（聞き手の疑問＋想定ツッコミのみ、答えなし）」、後半に「解答・暗記フック編（30 秒フック＋コアメッセージ＋返し＋根拠 Fact）」を分離配置し、資料を閉じたセルフリハーサルに使える。
 
@@ -105,7 +113,7 @@ beats:
 
 | コード | 重大度 | 検査内容 | 対処 |
 |---|---|---|---|
-| `S1-01` | **FAIL** | Fact ID・Domain ID・Beat ID の重複 | 一意の ID に修正する |
+| `S1-01` | **FAIL** | Fact ID・Domain ID・Beat ID・（任意指定時の）Slide ID の重複 | 一意の ID に修正する（Atomic スライドは 1 Fact = 1 Slide） |
 | `S1-02` | **FAIL** | Fact が未定義の `domain` または `epistemic` を参照 | `domains` / `epistemic` 定義と整合させる |
 | `S1-03` | **FAIL** | Beat の `fact_refs` が存在しない Fact ID を参照 | `facts.yaml` に追加するか参照 ID を修正する |
 | `S1-04` | **FAIL** | 必須フィールド欠落（`meta`, `facts`, `beats`, `label`, `value`, `source`, `core_message`, `speaker_cue` 等） | スキーマに従い必須キーを補完する |
