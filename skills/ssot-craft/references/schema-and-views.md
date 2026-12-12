@@ -1,0 +1,136 @@
+# SSOT スキーマ仕様 ＆ 機械整合チェック（`render_views.py`）
+
+`ssot-craft` が扱う 2 層 SSOT（`ssot/facts.yaml` と `ssot/thesis.yaml`）の標準スキーマ、View 出力仕様、および層 1 機械検査ルールを定義する。
+
+---
+
+## 1. `ssot/facts.yaml`（Fact 層の正本）
+
+一次資料・検証済み事実・外部申告・自社試算・未確認論点を一元管理する。
+
+```yaml
+meta:
+  project_name: "プロジェクト／案件名"
+  as_of: "YYYY-MM-DD"
+  primary_sources: "主要な元資料の要約（例：月次実績、提案書、公式統計など）"
+  epistemic_legend:
+    fact: "検証済み事実（一次資料・決算書・契約原本・公式統計・実測等で確認済）"
+    unverified_claim: "外部申告・未検証（先方資料・相手説明・二次情報など原本未突合）"
+    estimate: "自社推論・試算（構造診断・仮説・シミュレーション・見込み）"
+    open_question: "要確認・未確定（現時点で裏付け不在・DDや追加調査で確認が必要）"
+
+domains:
+  - id: overview        # 英数字・アンダースコアの小文字ID（例: overview, financials, ops, risk）
+    title: "1. 全体像・背景"
+    summary: "この領域の 1〜2 文要約"
+
+facts:
+  - id: F-OV-01         # 一意の Fact ID（例: F-<DOMAIN>-01）
+    domain: overview    # domains[].id のいずれか
+    epistemic: fact     # fact | unverified_claim | estimate | open_question
+    label: "短い見出し（10〜30文字目安）"
+    value: "結論となる数値・要点（1行で読める粒度）"
+    detail: "背景・算式・内訳・前提条件（View①で網羅確認するための詳細）"
+    source: "一次出典（資料名・シート名・ページ・統計名など）"
+    updated_at: "YYYY-MM-DD"
+```
+
+### 情報区分（`epistemic`）の使い分け
+
+| `epistemic` | バッジ | 定義 | View②引用時の扱い |
+|---|---|---|---|
+| `fact` | `【事実】` | 一次資料・原本・実測・公式統計で確認済み | 根拠としてそのまま引用可 |
+| `unverified_claim` | `【未検証申告】` | 先方提示資料・口頭説明など原本未突合 | **WARN（`S1-06`）**：説明時は「未検証・確認要」と明示必須 |
+| `estimate` | `【推論・試算】` | 構造診断・仮説・改善ブリッジ・将来見込み | 前提・算式を `detail` に明記し、事実と混同しない |
+| `open_question` | `【要確認・未確定】` | 現時点で裏付けが欠落している論点・DD確認事項 | **WARN（`S1-07`）**：確認計画・撤退/判断ゲートとセットで扱う |
+
+> **互換性メモ**：既存プロトタイプ等で `seller_claim` や独自区分を `meta.epistemic_legend` に定義した場合も `render_views.py` は読み込める（`seller_claim` 等、`claim` / `unverified` を含む区分は自動的に `S1-06` 警告対象とする）。新規作成時は上記 4 つの標準キーを使う。
+
+---
+
+## 2. `ssot/thesis.yaml`（Thesis 層の正本）
+
+想定聞き手・求める意思決定・ストーリーの骨格（ビート）を管理する。
+
+```yaml
+meta:
+  deck_title: "他人に説明するためのコアストーリータイトル"
+  audience: "想定する聞き手（例：経営会議、投資委員会、顧客役員）"
+  decision_asked: "今回の説明で相手に決めてほしいこと（1文）"
+  updated_at: "YYYY-MM-DD"
+  note: "draft_by_ai は AI 仮置き。口頭試問と第一原理監査を経て owned_by_human へ昇格させる。"
+
+beats:
+  - id: B-01
+    order: 1
+    title: "ビートの見出し（聞き手に残したい論点）"
+    status: draft_by_ai   # draft_by_ai | calibrating | owned_by_human
+    audience_question: "この順番で聞き手の頭に浮かぶ素朴な疑問"
+    core_message: "言い切るコアメッセージ（1〜2文、書き言葉）"
+    speaker_cue: "30秒で暗記して口頭で語るためのフック（話し言葉・丸め数字）"
+    fact_refs:
+      - F-OV-01
+    what_we_cut: "View②であえて捨てた情報・後回しにした細部（引き算の明示）"
+    anticipated_pushback: "想定ツッコミ → 返し方（根拠 Fact ID つき）"
+```
+
+### 成熟状態（`status`）の遷移ルール
+
+| `status` | バッジ | 意味 | 遷移条件 |
+|---|---|---|---|
+| `draft_by_ai` | 🤖 AI仮置き（未腹落ち・要口頭試問） | 初回生成時の暫定案 | Phase 1 初期状態 |
+| `calibrating` | 🟡 自分の言葉で突合中（数字・論理を確認待ち） | ユーザー回答を取り込み、SSOT とズレ補正・監査中 | Phase 2 で口頭回答を反映した直後 |
+| `owned_by_human` | ✅ 自分の言葉で確定済 | ユーザーが腹落ちし、資料を閉じて自分の言葉で語れる状態 | ユーザーが明示的に腹落ちを確認したときのみ昇格 |
+
+---
+
+## 3. 自動生成される 3 つの View
+
+`python3 scripts/render_views.py --project <project-dir>` で以下を生成する（`--views study,pitch` のように選択も可）：
+
+1. **`views/01_study_guide.md`（View①：理解用）**
+   - `facts.yaml` の全 Fact を `domains` ごとに網羅展開し、情報区分別の件数と `open_question` 一覧を先頭に表示する。
+   - 「自分が全体像を理解・復習するための倉庫」であり、このまま他人に説明しない。
+2. **`views/02_pitch_outline.md`（View②：説明用）**
+   - `thesis.yaml` のビート順に、30 秒エレベーターピッチ一覧表・各ビートの詳細・自動引用された裏付け Fact・自分の言葉化進捗（`X / N ビート確定済`）・SSOT 整合チェック結果を出力する。
+   - そのまま説明用カンペになり、かつ `pptx-craft` のテキスト構成案ゲート（A-2）への入力になる。
+3. **`views/03_qa_drill.md`（View③：口頭試問・暗記ドリル）**
+   - 前半に「問題編（聞き手の疑問＋想定ツッコミのみ、答えなし）」、後半に「解答・暗記フック編（30 秒フック＋コアメッセージ＋返し＋根拠 Fact）」を分離配置し、資料を閉じたセルフリハーサルに使える。
+
+---
+
+## 4. 層 1 機械検査ルール（`render_views.py`）
+
+`render_views.py` はレンダリング時および `check` サブコマンド実行時に、以下の機械検査を自動実行する。
+
+| コード | 重大度 | 検査内容 | 対処 |
+|---|---|---|---|
+| `S1-01` | **FAIL** | Fact ID・Domain ID・Beat ID の重複 | 一意の ID に修正する |
+| `S1-02` | **FAIL** | Fact が未定義の `domain` または `epistemic` を参照 | `domains` / `epistemic` 定義と整合させる |
+| `S1-03` | **FAIL** | Beat の `fact_refs` が存在しない Fact ID を参照 | `facts.yaml` に追加するか参照 ID を修正する |
+| `S1-04` | **FAIL** | 必須フィールド欠落（`meta`, `facts`, `beats`, `label`, `value`, `source`, `core_message`, `speaker_cue` 等） | スキーマに従い必須キーを補完する |
+| `S1-05` | **FAIL** | Beat の `status` が規定の 3 値以外 | `draft_by_ai` / `calibrating` / `owned_by_human` のいずれかに修正 |
+| `S1-06` | **WARN** | View②の Beat が `unverified_claim`（未検証申告）を引用 | 説明時に「未検証・確認要」と明示する旨を `core_message` / `anticipated_pushback` に織り込む |
+| `S1-07` | **WARN** | View②の Beat が `open_question`（要確認・未確定）を引用 | 確認計画・判断ゲートとセットで扱う |
+| `S1-08` | **WARN** | `owned_by_human` なのに `speaker_cue` / `what_we_cut` / `anticipated_pushback` が空、または `TBD`/`TODO`/`仮置き`/`要確認` 等の残骸語が `core_message`/`speaker_cue` に残存 | 確定前に自分の言葉へ置き換えるか `calibrating` へ戻す |
+| `S1-09` | **WARN** | Beat に `fact_refs` が 1 件も紐付いていない（根拠なき主張） | 根拠 Fact を `facts.yaml` に登録し紐付ける |
+| `S1-10` | **WARN** | `epistemic: fact` なのに `source` が空、または `TBD`/`不明`/`未記載` 等のプレースホルダ | 一次出典を明記するか `unverified_claim` / `open_question` へ格下げする |
+| `S1-11` | **INFO** | View②で意図的に引用しなかった（引き算した）Fact の一覧 | 漏れではなく意図的な引き算であることを確認する |
+| `S1-12` | **INFO** | 自分の言葉化進捗（`owned_by_human` 比率と残りの未確定 Beat 一覧） | 未確定ビートの口頭試問へ進む |
+
+### コマンド一覧
+
+```bash
+# 1. 新規プロジェクトのひな形を作成
+python3 scripts/render_views.py init <project-dir> --title "〇〇検討プロジェクト"
+
+# 2. 3つのViewを再生成＋整合チェック表示
+python3 scripts/render_views.py --project <project-dir>
+
+# 3. 整合チェックのみ実行（FAILがあれば非0終了、--strictでWARNも非0終了）
+python3 scripts/render_views.py check --project <project-dir>
+python3 scripts/render_views.py check --project <project-dir> --strict
+
+# 4. スクリプト自体の回帰テスト
+python3 scripts/render_views.py --selftest
+```

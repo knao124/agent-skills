@@ -1,0 +1,23 @@
+{
+  "skill_name": "ssot-craft",
+  "evals": [
+    {
+      "id": "init-and-oral-exam-start",
+      "prompt": "新規の業務基盤刷新プロジェクトについて、理解用と説明用を分けたSSOTを立ち上げて、自分の言葉で説明できるように口頭試問を始めたい。",
+      "expected_output": "いきなり完成スライドを作らず、ssot/facts.yaml（事実・未検証申告・推論試算・要確認の区分付き）とssot/thesis.yaml（初期はdraft_by_ai）を整備してrender_views.pyでView①②③を生成したうえで、想定聞き手役として1〜2問だけの口頭試問（資料を閉じて話し言葉で回答してもらう形式）から開始する。",
+      "files": []
+    },
+    {
+      "id": "first-principles-audit-loop",
+      "prompt": "口頭試問の途中でユーザーから「上期6か月を×2した年換算に、すでに閉鎖済みの拠点赤字が2倍づけされていないか？また現状分解と施策で本部費の配賦基準が違わないか？」と指摘が入った。どう進めるか示して。",
+      "expected_output": "次のラウンドへ進まず即座にストップし、一次資料まで遡って定常ベースラインと同一配賦基準の足し算モデルへ監査・再計算し、SSOT（facts.yaml / thesis.yaml）自体を修正、裏付け不足の論点はepistemic: open_questionとして記録したうえでrender_views.pyで両Viewを即再生成する。",
+      "files": []
+    },
+    {
+      "id": "render-views-selftest",
+      "prompt": "ssot-craft の View 生成・整合チェックスクリプトの動作確認をして。",
+      "expected_output": "scripts/render_views.py --selftest を実行し、init・3 View生成・S1-01〜S1-12 の異常/警告検知・レガシー区分互換がすべてパスすることを確認して報告する。",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill_name": "ssot-retro",
+  "evals": [
+    {
+      "id": "extract-and-classify-ssot",
+      "prompt": "直近2週間のssot-craftセッションから自分の詰まりと第一原理監査の発見を抽出し、3層×2スコープで改善候補を提案して。",
+      "expected_output": "scripts/extract_ssot_feedback.py を実行してClaude/Codex/Antigravity横断で指摘と第一原理キャッチ([AUDIT]/[FB])を抽出し、社名・人名・実数値を完全に脱色したうえで層1(render_views.py)・層2汎用(ssot-craft)・層2会社専用・層3(焼かない)に分類し、既存ルール照合付きで提案する（承認前にrepo編集しない）。",
+      "files": []
+    },
+    {
+      "id": "ssot-extractor-selftest",
+      "prompt": "ssot-retro のログ抽出スクリプトの動作確認をして。",
+      "expected_output": "scripts/extract_ssot_feedback.py --selftest を実行し、3エージェント形式の抽出・ノイズ除外・side-chat/citation展開・[AUDIT]/[FB]分類・自己セッション除外がすべてパスすることを確認して報告する。",
+      "files": []
+    }
+  ]
+}
