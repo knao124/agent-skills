@@ -29,6 +29,8 @@ facts:
     detail: "直近12か月の経理実績および社内工数集計より算出。旧基盤のライセンス更新が2027年3月に到来し、延長保守は年+600万円の増額見積となっている。"
     source: "2025年度 経理実績・IT運用台帳"
     updated_at: "2026-04-01"
+    # slide_id: "A-01"             # (任意・pptx-craft連携) 理解用PPTXのAtomicスライドID
+    # chart_pattern: "積み上げ棒"  # (任意・pptx-craft連携) chart-patterns.md の図表形式
 
   - id: F-BASE-02
     domain: baseline
