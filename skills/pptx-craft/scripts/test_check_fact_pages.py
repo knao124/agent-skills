@@ -129,6 +129,29 @@ class PageAudit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, reason):
             verify(self.source, self.stem)
 
+    def test_record_and_question_mapping(self):
+        data = sample()
+        fact, gap = data["sections"][0]["branches"][0]["items"]
+        fact["record_ids"] = ["east", "west", "sum"]
+        gap["question_id"] = "1.01/returns"
+        fact["evidence"] = [dict(id=k, source="年報", locator="別表"+k) for k in fact["record_ids"]]
+        fact["visual"].update(total=100, total_source="年報 総数")
+        fact["note"] = fact["locator"]
+        self.source.write_text(json.dumps(data, ensure_ascii=False))
+        build_fact_deck(self.source,self.stem)
+        verify(self.source,self.stem)
+        path = self.stem.with_suffix(".json")
+        original = path.read_text()
+        for i, key in [(1,"record_ids"),(2,"question_id")]:
+            pages=json.loads(original)
+            del pages[i][key]
+            path.write_text(json.dumps(pages))
+            self.reject(key)
+        path.write_text(original)
+        md = self.stem.with_suffix(".md")
+        md.write_text(md.read_text().replace("別表west","消失"))
+        self.reject("集約元")
+
     def test_pptx_swapped_links(self):
         path = self.stem.with_suffix(".pptx")
         doc = Presentation(path)

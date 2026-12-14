@@ -1,5 +1,13 @@
 [
   {
+    "query": "図を作ったら前年と当年で集計範囲が違っていた。説明とグラフを直して。",
+    "should_trigger": true
+  },
+  {
+    "query": "仮の説明と調査結果から会議向けPowerPointを作って。理解用の資料と口頭練習は不要。",
+    "should_trigger": true
+  },
+  {
     "query": "確認用の調査台帳を、分類の中でどこを読んでいるか分かるPowerPointとPDFにして。未解決事項の使い道も残して。",
     "should_trigger": true
   },

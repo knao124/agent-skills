@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -34,6 +35,9 @@ DEFAULT_EPISTEMIC_BADGE: dict[str, str] = {
     "fact": "【事実】",
     "unverified_claim": "【未検証申告】",
     "estimate": "【推論・試算】",
+    "assumption": "【仮定】",
+    "judgment": "【判断】",
+    "calculation": "【算出値】",
     "open_question": "【要確認・未確定】",
     # Backward-compatible generic M&A alias
     "seller_claim": "【先方申告・未検証】",
@@ -43,6 +47,9 @@ DEFAULT_EPISTEMIC_DESC: dict[str, str] = {
     "fact": "検証済み事実（一次資料・決算書・契約原本・公式統計・実測等で確認済）",
     "unverified_claim": "外部申告・未検証（先方資料・相手説明・二次情報など原本未突合）",
     "estimate": "自社推論・試算（構造診断・仮説・シミュレーション・見込み）",
+    "calculation": "算出値。未検証の入力や仮定が含まれる場合は試算",
+    "assumption": "仮定。成立する条件を明記",
+    "judgment": "判断。主体と理由を明記",
     "open_question": "要確認・未確定（現時点で裏付け不在・DDや追加調査で確認が必要）",
 }
 
@@ -177,16 +184,40 @@ def check_restricted(records: dict[str, dict[str, Any]], beats: list) -> list[Is
     for beat in beats if isinstance(beats, list) else []:
         if not isinstance(beat, dict):
             continue
-        if intersects(beat.get("fact_refs", []), private):
+        if any(intersects(beat.get(field, []), private) for field in ("fact_refs", "counter_refs", "context")):
             fail("閲覧制限のある項目は説明用資料で引用できない")
         if intersects(beat.get("slide_refs", []), slides | private):
             fail("閲覧制限のあるスライドは説明用資料で引用できない")
     return errors
 
 
+def check_private_text(records, content):
+    """Catch literal copies as well as short IDs. Paraphrases require a separate review."""
+    private = [r for r in records.values() if r.get("restricted")]
+    if not private:
+        return
+    text = json.dumps(content, ensure_ascii=False, default=str)
+    shared = {r.get(k) for r in records.values() if not r.get("restricted")
+              for k in ("label","source","detail","source_url") if isinstance(r.get(k), str)}
+    for row in private:
+        for field in ("id","slide_id","value","detail","label","source","source_url","note"):
+            value = row.get(field)
+            if not isinstance(value,str) or not value.strip():
+                continue
+            if field in ("id","slide_id"):
+                match = re.search(r"(?<![a-zA-Z0-9_-])"+re.escape(value)+r"(?![a-zA-Z0-9_-])",text)
+            elif field == "value":
+                match = (len(value)>=2 and value in text) or json.dumps(value,ensure_ascii=False) in text
+            else:
+                match = len(value)>=4 and value not in shared and value in text
+            if match:
+                raise ValueError("通常版に制限項目の識別子または本文が混入")
+
+
 def check_public_view(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> None:
     """Guard direct renderer calls even when CLI validation was skipped."""
     rows = {row["id"]: row for row in facts_doc.get("facts", [])}
+    check_private_text(rows, thesis_doc)
     errors = check_restricted(rows, thesis_doc.get("beats", []))
     if errors:
         raise ValueError(errors[0].message)
@@ -241,7 +272,7 @@ def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]
         kind = row.get("epistemic")
         if kind not in kinds:
             fail(fid, "区分を6種類から選ぶ")
-        required = ["as_of", "locator", "slide_id"]
+        required = ["as_of", "locator"]
         if kind == "open_question":
             required += ["verification", "decision_impact"]
         if kind == "calculation":
@@ -294,7 +325,7 @@ def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]
     return errors
 
 
-def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issue]:
+def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any] | None) -> list[Issue]:
     issues: list[Issue] = []
 
     f_meta = facts_doc.get("meta")
@@ -305,11 +336,12 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
         if not (f_meta.get("project_name") or f_meta.get("deal_name")):
             issues.append(Issue("S1-04", "FAIL", "facts.yaml: `meta.project_name`（または `deal_name`）が欠落しています"))
 
-    t_meta = thesis_doc.get("meta")
-    if not isinstance(t_meta, dict):
+    study_only = thesis_doc is None
+    t_meta = (thesis_doc or {}).get("meta")
+    if not study_only and not isinstance(t_meta, dict):
         issues.append(Issue("S1-04", "FAIL", "thesis.yaml: `meta` セクションが欠落しています"))
         t_meta = {}
-    else:
+    elif not study_only:
         for req_key in ("deck_title", "audience", "decision_asked"):
             if not str(t_meta.get(req_key, "")).strip():
                 issues.append(Issue("S1-04", "FAIL", f"thesis.yaml: `meta.{req_key}` が空です"))
@@ -392,7 +424,7 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                     )
                 )
 
-    beats = thesis_doc.get("beats")
+    beats = (thesis_doc or {}).get("beats")
     version = f_meta.get("schema_version")
     if type(version) is int and version == 2:
         issues.extend(check_atomic(fact_map, beats))
@@ -400,6 +432,12 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
         if "schema_version" in f_meta and (type(version) is not int or version != 1):
             issues.append(Issue("S1-14", "FAIL", "schema_version は整数の 2 を指定してください"))
         issues.extend(check_restricted(fact_map, beats))
+    try:
+        check_private_text(fact_map, thesis_doc)
+    except ValueError as exc:
+        issues.append(Issue("S1-14", "FAIL", str(exc)))
+    if study_only:
+        return issues
     cited_ids: set[str] = set()
     beat_ids: set[str] = set()
     owned_count = 0
@@ -457,8 +495,8 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
             else:
                 pending_beats.append(f"{bid}({status})")
 
-            refs = beat.get("fact_refs")
-            if not isinstance(refs, list) or not refs:
+            refs = beat.get("fact_refs", [])
+            if not isinstance(refs, list) or (not refs and not beat.get("_answer_lines")):
                 issues.append(
                     Issue(
                         "S1-09",
@@ -507,6 +545,15 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                 if isinstance(key, str) and key not in cited_ids:
                     cited_ids.add(key)
                     pending.append(key)
+                    ep = fact_map.get(key, {}).get("epistemic")
+                    if ep not in ("fact", "calculation"):
+                        issues.append(Issue("S1-06", "WARN", f"計算や判断の入力 {key} は {ep}。実績扱いを避け、前提を明示"))
+        for beat in beats:
+            if not isinstance(beat, dict) or not isinstance(beat.get("fact_refs"), list):
+                continue
+            for key in beat["fact_refs"]:
+                if isinstance(key, str) and fact_map.get(key, {}).get("epistemic") in ("assumption", "judgment"):
+                    issues.append(Issue("S1-06", "WARN", f"引用 {key} は仮定または判断。実績と区別"))
     uncited = [fid for fid in fact_map if fid not in cited_ids and not fact_map[fid].get("restricted")]
     if uncited:
         issues.append(
@@ -540,6 +587,12 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
     badges = build_epistemic_badges(facts_doc)
     facts = facts_doc.get("facts", [])
 
+    from graphlib import TopologicalSorter
+    deps = {f["id"]: f.get("input_refs", []) for f in facts}
+    uncertain = {f["id"] for f in facts if f["epistemic"] not in ("fact","calculation")}
+    for key in TopologicalSorter(deps).static_order():
+        if uncertain.intersection(deps.get(key, [])):
+            uncertain.add(key)
     by_domain: dict[str, list[dict[str, Any]]] = {}
     counts: dict[str, int] = {}
     open_items: list[dict[str, Any]] = []
@@ -589,12 +642,14 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
         lines.append("")
         for f in by_domain.get(dom["id"], []):
             badge = badges.get(f["epistemic"], f"【{f['epistemic']}】")
+            if f["epistemic"] == "calculation" and f["id"] in uncertain:
+                badge = "【試算・実績未確認】"
             lines.append(f"### `{f['id']}` {badge} {f['label']}")
             lines.append(f"- **要点**: {f['value']}")
             lines.append(f"- **詳細**: {f['detail']}")
             lines.append(f"- **出所**: {f['source']}（更新: {f['updated_at']}）")
             for field, title in (("as_of", "基準日"), ("source_url", "参照先"), ("locator", "該当箇所"),
-                                 ("source_check", "確認状況"), ("legacy_id", "旧ID"),
+                                 ("verified_by", "照合者"), ("source_check", "確認状況"), ("legacy_id", "旧ID"),
                                  ("formula", "算式"), ("verification", "確認方法"), ("decision_impact", "判断への影響")):
                 if f.get(field):
                     lines.append(f"- {title}　{f[field]}")
@@ -672,6 +727,7 @@ def render_pitch_outline(
             if pptx_parts:
                 lines.append(f"- **PPTX再構成メモ**: {' / '.join(pptx_parts)}")
         lines.append("")
+        lines.extend(b.get("_answer_lines", []))
         lines.append("### 裏付けファクト（`ssot/facts.yaml` から自動引用）")
         for ref in b.get("fact_refs", []):
             f = fact_map.get(ref)
@@ -741,6 +797,7 @@ def render_qa_drill(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> st
         lines.append(f"- **言い切りメッセージ**: {b['core_message']}")
         if b.get("anticipated_pushback"):
             lines.append(f"- **ツッコミへの返し**: {b['anticipated_pushback']}")
+        lines.extend(b.get("_answer_lines", []))
         refs_summary = []
         for ref in b.get("fact_refs", []):
             f = fact_map.get(ref)
@@ -865,6 +922,22 @@ def scaffold_project(target_dir: Path, title: str | None, force: bool) -> int:
     return 0
 
 
+def study_fields(doc):
+    """Supply optional display fields in memory. Never guess a new subject or date."""
+    domains = list(doc.get("domains", []))
+    known = {d["id"] for d in domains}
+    rows = []
+    for row in doc["facts"]:
+        domain = row.get("domain") or "未分類"
+        if domain not in known:
+            domains.append(dict(id=domain, title=domain))
+            known.add(domain)
+        rows.append(dict(row, domain=domain, detail=row.get("detail") or row.get("note") or "補足なし",
+                         updated_at=row.get("updated_at") or "編集日未記録",
+                         source=row.get("source") or "出典未記録"))
+    return dict(doc, domains=domains, facts=rows)
+
+
 def run_render_or_check(
     project_dir: Path,
     do_render: bool,
@@ -876,7 +949,12 @@ def run_render_or_check(
     facts_path = ssot_dir / "facts.yaml"
     thesis_path = ssot_dir / "thesis.yaml"
 
-    if not facts_path.exists() or not thesis_path.exists():
+    study_only = views == {"study"}
+    if do_render:
+        for choice, name in (("pitch","02_pitch_outline.md"), ("drill","03_qa_drill.md")):
+            if choice in views:
+                (views_dir / name).unlink(missing_ok=True)
+    if not facts_path.exists() or (not study_only and not thesis_path.exists()):
         print(
             f"Missing SSOT files in {ssot_dir}. Run `init` first or check --project path.",
             file=sys.stderr,
@@ -884,8 +962,44 @@ def run_render_or_check(
         return 2
 
     facts_doc = load_yaml(facts_path)
-    thesis_doc = load_yaml(thesis_path)
-    issues = validate(facts_doc, thesis_doc)
+    thesis_doc = None if study_only else load_yaml(thesis_path)
+    if facts_doc.get("meta", {}).get("schema_version") == 2:
+        try:
+            from research_register import validate_ledger
+            validate_ledger(facts_doc)
+            facts_doc = study_fields(facts_doc)
+        except (KeyError, TypeError, ValueError) as exc:
+            print(f"台帳の検査で停止 {exc}", file=sys.stderr)
+            return 1
+    extra = []
+    for beat in (thesis_doc or {}).get("beats") or []:
+        if isinstance(beat, dict):
+            beat.pop("_answer_lines", None)
+    if thesis_doc and facts_doc.get("meta", {}).get("schema_version") == 2:
+        try:
+            from iterate import inspect, answer_lines
+            _, report = inspect(project_dir)
+            thesis_doc["beats"] = [b for b in thesis_doc["beats"] if b["id"] not in report["withdrawn"]]
+            for b in thesis_doc["beats"]:
+                review = report["links"][b["id"]]
+                lines = ["- 要検討　" + msg for msg in review["review"]]
+                if lines:
+                    extra.append(Issue("S1-15", "WARN", b["id"] + " " + "、".join(review["review"])))
+                for field, label in (("counter_refs", "反証"), ("context", "参考")):
+                    for ref in b.get(field, []):
+                        lines.append(f"- {label}　{ref}　{report['evidence'][ref]['value']}")
+                for key in review["questions"]:
+                    lines.extend(answer_lines(key, report["questions"][key]))
+                for key in review["records"]:
+                    row = report["evidence"][key]
+                    lines.append("- 出典・留保　" + "　".join(str(x) for x in
+                        (key, row["epistemic"], row["value"], row.get("source"), row["locator"],
+                         row.get("verified_by"), row.get("source_check"), row.get("note")) if x))
+                b["_answer_lines"] = lines
+        except (ValueError, KeyError, TypeError) as exc:
+            print(f"説明と調査の照合で停止 {exc}", file=sys.stderr)
+            return 1
+    issues = validate(facts_doc, thesis_doc) + extra
 
     fails = [i for i in issues if i.severity == "FAIL"]
     warns = [i for i in issues if i.severity == "WARN"]

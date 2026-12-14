@@ -15,7 +15,7 @@ import yaml
 
 from company_scope import load_design as load_yaml, signature, subjects, validate_plan
 from evidence_scope import annotated_rows, audit_questions, coverage, divergent_parts, match_evidence
-from render_views import WEAK_SOURCE_RE, check_atomic
+from render_views import WEAK_SOURCE_RE, check_atomic, check_private_text
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "assets/templates/research-trees"
@@ -137,9 +137,10 @@ def design(project, template, title, as_of, models=(), event=None):
             width=160), encoding="utf-8")
 
 
-def init(project, template, title, as_of, models=()):
+def init(project, template, title, as_of, models=(), *, reuse_facts=False):
     date.fromisoformat(as_of)
     doc = load_yaml(template)
+    doc.update(title=title, as_of=as_of)
     if models:
         require(template.resolve() == (TEMPLATES / "company-core.yaml").resolve(),
                 "--model は company-core.yaml と組み合わせる")
@@ -154,10 +155,10 @@ def init(project, template, title, as_of, models=()):
                     id=check["id"], label=model["title"] + " " + check["path"],
                     question=check["question"], request=check["request"],
                     purpose=check.get("purpose", branch["purpose"]), checked="未調査", refs=[]))
-    save_new(project, doc, title, as_of, "models" if models else None)
+    save_new(project, doc, title, as_of, "models" if models else None, reuse_facts=reuse_facts)
 
 
-def save_new(project, doc, title, as_of, source):
+def save_new(project, doc, title, as_of, source, *, reuse_facts=False):
     folder = project / "ssot"
     folder.mkdir(parents=True, exist_ok=True)
     facts = {
@@ -175,10 +176,16 @@ def save_new(project, doc, title, as_of, source):
     require(
         not any(
             (folder / filename).exists()
-            for filename in ("research_tree.yaml", "facts.yaml", "questions.yaml")
+            for filename in ("research_tree.yaml", "questions.yaml", "facts.yaml")
+            if not (reuse_facts and filename == "facts.yaml")
         ),
         "既存台帳は上書きしません",
     )
+    if reuse_facts:
+        facts = load_yaml(folder / "facts.yaml")
+        require((facts["meta"]["project_name"], str(facts["meta"]["as_of"])) == (title, str(as_of)),
+                "既存台帳の案件名または基準日が不一致")
+        doc["selection"] = []
     if source:
         doc["scoped"] = True
         if source == "design":
@@ -188,7 +195,11 @@ def save_new(project, doc, title, as_of, source):
         plan = dict(source=source, questions=signature(doc))
         doc["question_digest"] = digest(plan["questions"])
         (folder / "questions.yaml").write_text(yaml.safe_dump(plan, allow_unicode=True))
+    elif reuse_facts:
+        compile_register(doc, facts, project, initializing=True)
     for name, obj in [("research_tree", doc), ("facts", facts)]:
+        if name == "facts" and reuse_facts:
+            continue
         (folder / (name + ".yaml")).write_text(
             yaml.safe_dump(obj, allow_unicode=True, sort_keys=False, width=160),
             encoding="utf-8",
@@ -331,8 +342,11 @@ def pl_titles(years, data, unit):
 
 
 def checked_note(item):
-    return "　".join(filter(None, [item.get("checked", "調査範囲の記録なし"),
-                                  item.get("missing"), item.get("conflict")]))
+    parts = [item.get("checked","調査範囲の記録なし")]
+    for key, label in (("missing", "未確認"), ("conflict", "矛盾")):
+        if item.get(key):
+            parts.append(label + "　" + item[key])
+    return "　".join(parts)
 
 
 def answer_status(item, rows, active, owners, code, explicit=False):
@@ -367,32 +381,18 @@ def answer_status(item, rows, active, owners, code, explicit=False):
     if answer == "確認済":
         require(not incomplete, "矛盾や不足が残る問いは確認済にできません")
     if answer == "一部確認":
-        fields(item, "missing")
+        fields(item, "conflict" if item.get("conflict") else "missing")
     return answer
 
 
-def compile_register(tree, doc, project, *, initializing=False, deferred_reasons=None):
-    if not initializing:
-        validate_plan(project, tree)
+def validate_ledger(doc):
+    """Validate evidence without requiring a presentation or a research tree."""
     meta = doc["meta"]
     fields(meta, "project_name")
-    if tree.get("scoped") and "as_of" in tree:
-        require((tree["title"],str(tree["as_of"])) == (meta["project_name"],str(meta["as_of"])),
-                "調査設計と台帳の案件名または基準日が不一致")
     date.fromisoformat(str(meta["as_of"]))
     require(meta["schema_version"] == 2, "facts.yaml は schema_version: 2 を使う")
-    chapters = unique(tree["sections"], "code")
-    branches = unique([b for s in chapters.values() for b in s["branches"]], "code")
-    require(
-        branches and all(s["branches"] for s in chapters.values()), "空の分野があります"
-    )
-    domains = {
-        b["code"]: s.get("domain", s["code"])
-        for s in chapters.values()
-        for b in s["branches"]
-    }
     rows = unique(doc["facts"], "id")
-    unique(doc["facts"], "slide_id")
+    unique([r for r in rows.values() if "slide_id" in r], "slide_id")
     issues = check_atomic(rows, [])
     require(not issues, " / ".join(i.message for i in issues))
     for key, row in rows.items():
@@ -422,8 +422,11 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 )
             )
         )
-        if eligible[key]:
+        if key not in internal:
             fields(r, "label", "value")
+        if "verified_by" in r:
+            fields(r, "verified_by", "source_check")
+        if eligible[key]:
             if kind != "open_question":
                 fields(r, "source", "locator")
             if kind in ("fact", "calculation"):
@@ -467,7 +470,50 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 f"{key}: 補足欄は文字列",
             )
             require(not key.startswith(("GAP-", "PL-")), f"予約ID {key}")
+    return rows, eligible, internal
+
+
+def response_fields(q, active, shareable):
+    """Keep roles separate. A reference is not an answer or a page assignment."""
+    used = set()
+    for field in ("refs", "context", "counter_refs"):
+        ids = q.get(field, [])
+        allowed = active if field == "refs" else shareable
+        require(isinstance(ids, list) and all(isinstance(k, str) and k in allowed for k in ids),
+                f"{field} の記録が未定義、制限付き、または対象外")
+        require(len(ids) == len(set(ids)) and not used.intersection(ids), "同じ問いの根拠の役割が重複")
+        used.update(ids)
+    if q.get("counter_refs"):
+        fields(q, "conflict")
+    return {k: q[k] for k in (
+        "question", "label", "purpose", "request", "checked", "finding", "missing", "conflict",
+        "refs", "context", "counter_refs", "see_also", "reuse_reason"
+    ) if k in q}
+
+
+def compile_register(tree, doc, project, *, initializing=False, deferred_reasons=None):
+    if not initializing:
+        validate_plan(project, tree)
+    meta = doc["meta"]
+    fields(meta, "project_name")
+    if tree.get("scoped") and "as_of" in tree:
+        require((tree["title"],str(tree["as_of"])) == (meta["project_name"],str(meta["as_of"])),
+                "調査設計と台帳の案件名または基準日が不一致")
+    date.fromisoformat(str(meta["as_of"]))
+    require(meta["schema_version"] == 2, "facts.yaml は schema_version: 2 を使う")
+    chapters = unique(tree["sections"], "code")
+    branches = unique([b for s in chapters.values() for b in s["branches"]], "code")
+    require(
+        branches and all(s["branches"] for s in chapters.values()), "空の分野があります"
+    )
+    domains = {
+        b["code"]: s.get("domain", s["code"])
+        for s in chapters.values()
+        for b in s["branches"]
+    }
+    rows, eligible, internal = validate_ledger(doc)
     active = {k for k in rows if eligible[k]}
+    shareable = active.copy()
     # Selection belongs to this tree. Never write its classifications to the ledger.
     selection = None
     if "selection" in tree:
@@ -918,9 +964,8 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                                         status="対象外", reason=check["exclude_reason"]))
                     continue
                 state = answer_status(check, rows, active, owners, code, b.get("group_only"))
-                results.append(dict(id=check["id"], question=check["question"], status=state,
-                                    refs=refs, missing=check.get("missing", ""),
-                                    conflict=check.get("conflict", "")))
+                results.append({"id": check["id"], "status": state, "refs": refs,
+                                "missing": "", "conflict": "", **response_fields(check, active, shareable)})
                 if state == "確認済":
                     continue
                 key = "GAP-" + code + "-" + check["id"]
@@ -932,6 +977,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                         "疑問",
                         check["question"],
                         meta["as_of"],
+                        question_id=code + "/" + check["id"],
                         purpose=check["purpose"],
                         checked=checked_note(check),
                         request=check["request"],
@@ -975,6 +1021,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                         "疑問",
                         b["question"],
                         meta["as_of"],
+                        question_id=code + "/@",
                         purpose=b["purpose"],
                         checked=checked_note(b),
                         request=b["request"],
@@ -1003,8 +1050,9 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 {
                     "code": code,
                     "title": b["title"],
-                    **({"response": {"status": core, "checked": checked_note(b)}}
-                       if separate else {}),
+                    **({"response": {"status": core or "未調査", **response_fields(b, active, shareable),
+                                     "checked": b.get("checked","調査範囲の記録なし")}}
+                       if separate or (branch_question and not b.get("group_only")) else {}),
                     **({"applicability": b["applicability"]} if b.get("applicability") else {}),
                     **({"checks": results} if results else {}),
                     **({"group": b["group"], "links": b["links"], "perspectives": b["perspectives"]}
@@ -1026,6 +1074,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
         for branch in section["branches"]:
             for item in branch["items"]:
                 keys = source_map[item["id"]]
+                item["record_ids"] = keys
                 if len(keys) < 2:
                     continue
                 require(set(keys) <= active, "集約元に掲載対象外の記録があります")
@@ -1038,15 +1087,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
     deferred = {key: dict(row) for key, row in tree.get("deferred", {}).items()}
     for key, reason in (deferred_reasons or {}).items():
         deferred[key]["reason"] = reason
-    serialized = json.dumps(
-        [sections, omitted, deferred, meta["project_name"]], ensure_ascii=False
-    )
-    for k in internal:
-        for value in (k, rows[k].get("value", "")):
-            if len(value) >= 6:
-                require(
-                    value not in serialized, "通常版に制限項目の識別子または本文が混入"
-                )
+    check_private_text(rows, [sections, omitted, deferred, meta["project_name"]])
     return (
         {
             "title": meta["project_name"],
@@ -1107,6 +1148,13 @@ def publish(project, register, mapping, omitted):
                     lines.append(f'  - {part}　' + ("、".join(ids) or "直接根拠なし"))
                 if answer.get("applicability"):
                     lines.append("  - 適用条件　" + answer["applicability"])
+            for result in ([b["response"]] if b.get("response") else []) + b.get("checks", []):
+                for key, name in (("finding", "回答"), ("context", "参考"), ("counter_refs", "反証"),
+                                  ("conflict", "矛盾"), ("missing", "未確認"), ("see_also", "関連する問い")):
+                    value = result.get(key)
+                    if value:
+                        lines.append("  - " + result.get("id", "主な問い") + "　" + name + "　" +
+                                     ("、".join(value) if isinstance(value, list) else str(value)))
             if b.get("related"):
                 lines.append("関連する本文ID　" + "、".join(b["related"]))
             for j, it in enumerate(items, 1):
@@ -1168,10 +1216,13 @@ if __name__ == "__main__":
     parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
     parser.add_argument("--outline", action="store_true", help="台帳を作らず設計案を標準出力に表示")
     parser.add_argument("--from-design", action="store_true", help="採用した問いを新規台帳に展開")
+    parser.add_argument("--reuse-facts", action="store_true", help="既存のfacts.yamlを変更せず、採用ゼロから新しいツリーを作る")
     parser.add_argument("--snapshot", action="store_true", help="分類前の台帳を記録")
     parser.add_argument("--handoff", action="store_true", help="引き渡し前の照合")
     parser.add_argument("--previous", type=Path, help="再構築前の台帳")
     args = parser.parse_args()
+    if args.reuse_facts and (not (args.init or args.from_design) or args.design_only):
+        parser.error("--reuse-facts は --init または --from-design で実査を始めるときに指定")
     if args.previous and not args.handoff:
         parser.error("--previous は --handoff と併用")
     if sum([args.snapshot, args.handoff, bool(args.init), args.from_design]) > 1:
@@ -1197,7 +1248,7 @@ if __name__ == "__main__":
         path = p / "design/outline.md"
         if report and path.exists():
             require(path.read_text(encoding="utf-8") == report, "設計案が既にあります。別の場所で作成してください")
-        save_new(p, planned, planned["title"], as_of, "design")
+        save_new(p, planned, planned["title"], as_of, "design", reuse_facts=args.reuse_facts)
         if report and not path.exists():
             path.write_text(report, encoding="utf-8")
     if args.init:
@@ -1205,7 +1256,11 @@ if __name__ == "__main__":
         if args.design_only:
             design(p, args.init, args.title, args.as_of, args.model, args.event)
             raise SystemExit(0)
-        init(p, args.init, args.title, args.as_of, args.model)
+        init(p, args.init, args.title, args.as_of, args.model, reuse_facts=args.reuse_facts)
+    # These are generated previews. Do not serve an old unrestricted view after a failed rebuild.
+    if not args.snapshot:
+        for name in ("register.json", "source_map.json", "coverage.md"):
+            (p / "views" / name).unlink(missing_ok=True)
     if args.handoff:
         result_path = p / "ssot/review_result.json"
         result_path.write_text(json.dumps({"issues": ["検査または出力が未完了"]},
