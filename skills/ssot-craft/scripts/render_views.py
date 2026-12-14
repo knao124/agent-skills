@@ -108,6 +108,46 @@ def build_epistemic_badges(facts_doc: dict[str, Any]) -> dict[str, str]:
     return badges
 
 
+# S1-13: This skill also runs on its own, without pptx-craft or python-pptx.
+ACTION_RE = re.compile(
+    r"(?:取引|出資|投資|取得|買収|売却|譲渡|設立|上場|契約|合意|判断|承認|決議|決定|実行|"
+    r"融資|送金|調達|請求|保証|借入れ?|返済|回収|相殺(?:決済)?|支払|流出|離反|撤退|転売|計上)"
+    r"(?:し|する|すべき|せず|され|でき|を行|を実行|を決議)|"
+    r"借り(?:た|る|て|ま|入)|支払(?:っ|う|い)|貸し付け|買い取|買い付け|見極め|離れ(?:る|た|て|ま)|"
+    r"(?:請求|流出)(?:が起き|が発生|は.{0,15}億円)|保証(?:ゼロ|なし)とする|"
+    r"(?:を|から|へ(?!の)|円|[%％])[^、。]{0,14}(?P<label>取得|借入|相殺|支払|返済|送金|出資|請求|(?<!年)回収)$"
+)
+ACTOR_RE = re.compile(
+    r"(?:当社|同社|自社|対象会社|発行会社|第三者委(?:員会)?|特別調査委(?:員会)?|顧客(?:企業)?|銀行|株主|"
+    r"監査人|経営陣|取締役会|投資家|買い手|売り手|売主|買主|取引先|社長|会長|法人|"
+    r"株式会社[一-龥ァ-ヶーA-Za-z0-9]{1,24}|[一-龥ァ-ヶーA-Za-zＡ-Ｚ]+社|[ァ-ヶー]{3,}|[A-Z]{2,}[0-9]*)"
+    r"(?:氏|様)?\s*(?:は|が|の(?=取得|買収|出資|判断|決定|請求|保証|借入|返済|流出|離反|売却|相殺))"
+)
+
+
+def missing_actors(value: Any, field: str) -> list[Issue]:
+    if not isinstance(value, str):
+        return []
+    issues = []
+    for raw in re.split(r"[。！？!?\n]+", value):
+        sentence = raw.strip()
+        if re.match(r"^(?:出典|出所|参考文献|Source)\s*[:：]", sentence, re.I):
+            continue
+        if re.match(r"^.{1,20}(?:とは[、,]?|[:：]).*(?:こと|もの|制度|倍率|契約条項|を指す|をいう)$", sentence):
+            continue
+        # 「顧客が離れる前に」の顧客は、後続の取得や判断の主体には数えない。
+        clause = re.sub(r"顧客が(?:離れる|離反する)前に", "", sentence)
+        action = ACTION_RE.search(clause)
+        if action:
+            subject = ACTOR_RE.search(clause)
+            if not subject or subject.start() >= action.start(action.lastgroup or 0):
+                issues.append(Issue(
+                    "S1-13", "WARN",
+                    f"{field}「{sentence}」で動作主を検出できません。誰が・誰に・何をするかを確認してください",
+                ))
+    return issues
+
+
 def check_restricted(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]:
     """Keep restricted records out of public references, including legacy ledgers."""
     errors = []
@@ -315,6 +355,8 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
             if fid in fact_map:
                 issues.append(Issue("S1-01", "FAIL", f"重複Fact ID: `{fid}`"))
             fact_map[fid] = fact
+            if not fact.get("restricted"):
+                issues.extend(missing_actors(fact.get("value"), f"facts.yaml / Fact `{fid}` / `value`"))
 
             sid = str(fact.get("slide_id", "") or "").strip()
             if sid:
@@ -375,6 +417,7 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
             if bid in beat_ids:
                 issues.append(Issue("S1-01", "FAIL", f"重複Beat ID: `{bid}`"))
             beat_ids.add(bid)
+            issues.extend(missing_actors(beat.get("core_message"), f"thesis.yaml / Beat `{bid}` / `core_message`"))
 
             for req_key in ("id", "order", "title", "status", "audience_question", "core_message", "speaker_cue"):
                 val = beat.get(req_key)
@@ -920,6 +963,30 @@ def run_selftest() -> int:
             next(f for f in case["facts"] if f["id"] == fid).update(changes)
             assert any(i.code == "S1-14" for i in validate(case, example_thesis)), (fid, changes)
 
+        # S1-13: A previous sentence or the name of the lender is not the borrower.
+        actor_facts = load_yaml(root / "ssot" / "facts.yaml")
+        actor_thesis = load_yaml(root / "ssot" / "thesis.yaml")
+        fact = actor_facts["facts"][0]
+        beat = actor_thesis["beats"][0]
+        fact["value"] = "当社は設備を取得した。売掛金と相殺した。2/16には銀行から17.50億円を借りた。"
+        beat["core_message"] = "増資とTOBで63%を取得し、銀行保証ゼロとする。"
+        hits = [i for i in validate(actor_facts, actor_thesis) if i.code == "S1-13"]
+        assert len(hits) == 3 and all(i.severity == "WARN" for i in hits), hits
+        assert all(fact["id"] in i.message and "value" in i.message for i in hits[:2]), hits
+        assert beat["id"] in hits[2].message and "core_message" in hits[2].message, hits
+        assert "17.50億円" in hits[1].message and "[WARN S1-13]" in render_pitch_outline(actor_facts, actor_thesis, hits)
+
+        fact["value"] = "対象会社は銀行から17億円を借りた。A社がB社への売掛金と購入債務を相殺した。"
+        beat["core_message"] = "当社は既存株主から対象会社の株式の63%を取得する。"
+        assert not [i for i in validate(actor_facts, actor_thesis) if i.code == "S1-13"]
+        for text in [120, "17億円", "借入残高", "初期費用1億円を2年回収", "代金を当社が回収", "出典：設備を取得した経緯", "TOBとは市場外で株式を取得すること"]:
+            assert not missing_actors(text, "value"), text
+        for text in [
+            "銀行から追加借入", "売却を決議した", "支払を請求した", "債務を保証する", "資金が流出した",
+            "顧客が離れる前に救済出資でこの事業を取得できるかを見極める",
+        ]:
+            assert missing_actors(text, "core_message"), text
+
         # Negative / error detection tests (S1-01, S1-02, S1-03, S1-05, S1-08, S1-09, S1-10)
         bad_facts = {
             "meta": {"project_name": "BadCase", "as_of": "2026-04-01"},
@@ -1094,7 +1161,7 @@ def run_selftest() -> int:
             f"Duplicate slide_id not flagged: {dup_issues}"
         )
 
-    print("selftest ok (init, render 3 views, S1-01..S1-12 and S1-14 checks, legacy epistemic alias, optional pptx metadata)")
+    print("selftest ok (init, render 3 views, S1-01..S1-14 checks, legacy epistemic alias, optional pptx metadata)")
     return 0
 
 

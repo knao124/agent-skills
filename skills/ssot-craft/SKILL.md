@@ -58,12 +58,16 @@ python3 scripts/render_views.py init <project-dir> --title "<案件・テーマ�
 ### Phase 1: 一次資料からの Fact 整備 ＆ View①生成（足し算・ボトムアップ）
 
 1. 一次資料（PDF、Excel、議事録、公式統計、コード・仕様書など）から事実を抽出し、`ssot/facts.yaml` に登録する。
+   - `facts.yaml`の`value`と`thesis.yaml`の`core_message`では、最初の一文で市場の伸び縮みや案件判断への影響を伝える。通数が増えて単価が下がる場合は、金額で見た市場の増減を先に示す。根拠が足りなければ、何を判断できないかを書く。
+   - 「上場同業」「〜倍で評価されている」といった略語や直訳を避け、「国内で上場する競合2社の企業価値は年間EBITDAの7〜9倍」と書く。株価の基準日、算出条件、比較から外した理由は`detail`か補足に移し、主文には判断に必要な意味を残す。
+   - 登場主体が複数いる案件では、`facts.yaml`の`value`と`detail`に「誰が・誰に・何を」を明記する。メモのように主語を省かず、借入なら借り手と貸し手、相殺なら売掛先と対象の債務を書く。一次資料で確認できない当事者は未確認と記す。
    - 新規案件は `meta.schema_version: 2` を使う。一つだけ訂正・撤回できる主張ごとにIDを割り当てる。原文に二つの出来事があれば分割し、一つの計算に必要な入力はIDで結ぶ。事実の記述に評価を混ぜない。
    - 区分は事実 `fact`、未検証情報 `unverified_claim`、仮定 `assumption`、計算結果 `calculation`、判断 `judgment`、問い `open_question` のいずれか。AIの発言を一次資料の代わりに使わない。出典、該当ページ・節、基準日、入力IDと算式、確認方法と判断への影響は[仕様](references/schema-and-views.md)に従う。
    - 会話から作る場合は最初の発言まで遡り、補足・訂正、参照された別の会話と添付資料を確認する。発言の位置、主張ごとの対応ID、訂正先、対象外の理由、未照合の範囲を残す。重複や旧案を採用中の事実にしない。数値の一致、件数、類似検索だけで網羅済みとしない。
    - 移行では元台帳を保存し、旧IDから新IDへの対応表を作る。説明に必要な新IDだけを `fact_refs` に割り当て直す。原本がないものとアクセス制限を引き継ぐ。旧形式は読み取り可能で、`estimate` の一括変換は禁止。
    - 確認用スライドは1レコードにつき固有の `slide_id` を1つ使う。全件指定では台帳と出力のID集合と重複を検査する。制限情報は別冊か末尾に隔離する。説明用の集約は照合後に行う。
 2. 想定聞き手の疑問の流れに沿って `ssot/thesis.yaml` に暫定ビート（目安 4〜8 ビート）を起票する。
+   - `thesis.yaml`の`core_message`と`speaker_cue`にも「誰が・誰に・何を」を残す。複数の主体が登場するときは、口頭説明を短くしても各文の主語を省かない。
    - 初回はすべて `status: draft_by_ai` とし、各ビートに `audience_question`、`core_message`、`speaker_cue`、`fact_refs`、`what_we_cut`、`anticipated_pushback` を仮置きする。
 3. レンダリング＆整合チェックを実行し、View①・View②・View③を生成する。
 
@@ -71,6 +75,7 @@ python3 scripts/render_views.py init <project-dir> --title "<案件・テーマ�
 python3 scripts/render_views.py --project <project-dir>
 ```
 
+- `S1-13`は`value`と`core_message`を文ごとに調べ、取引や判断の動作主を検出できないときにWARNを出す。該当するIDの正本を見直し、`detail`と`speaker_cue`も読み合わせる。
 - **原則**：`views/` 配下のファイルは直接編集しない。修正は必ず `ssot/facts.yaml` または `ssot/thesis.yaml` に対して行い、`render_views.py` で再生成する。
 
 ### Phase 2: 口頭試問 ＆ 第一原理監査ループ（理解＋思考＋暗記＋SSOT強化）

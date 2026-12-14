@@ -12,7 +12,7 @@ Design principles:
 Usage:
   python3 pptx_lint.py deck.pptx [--audience internal|external]
                                  [--external-names "A社,B社"]
-                                 [--max-chars 650] [--max-colors 5] [--json]
+                                 [--actors "A社,B社"] [--max-chars 750] [--max-colors 5] [--json]
   python3 pptx_lint.py --selftest
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -39,7 +40,7 @@ from pptx.util import Inches, Pt
 @dataclass
 class Issue:
     severity: str  # FAIL | WARN
-    rule: str      # L1-01 .. L1-10
+    rule: str      # L1-01 .. L1-14
     slide: int
     message: str
 
@@ -112,6 +113,248 @@ KPI_VALUE_RE = re.compile(
 )
 KPI_UNIT_HINT_RE = re.compile(r'億|万|円|倍|%|％|pt|ポイント|件|店|区画|社|名|人|→|->|¥|\$')
 NON_KPI_HEADER_RE = re.compile(r'^(?:20\d{2}年?|\d+\s*/\s*\d+|p\.\d+|Step\s*\d+|Phase\s*\d+|第\d+章)$', re.I)
+
+
+# L1-12: Flag candidates for review, never infer who did what.
+DEFAULT_ACTOR = (
+    r'当社|同社|自社|対象会社|発行会社|第三者委(?:員会)?|特別調査委(?:員会)?|顧客(?:企業)?|銀行|株主|'
+    r'監査人|経営陣|取締役会|投資家|買い手|売り手|売主|買主|取引先|社長|会長|法人|'
+    r'株式会社[一-龥ァ-ヶーA-Za-z0-9]{1,24}|[一-龥ァ-ヶーA-Za-zＡ-Ｚ]+社|[ァ-ヶー]{3,}|[A-Z]{2,}[0-9]*'
+)
+ACTION_RE = re.compile(
+    r'(?:取引|出資|投資|取得|買収|売却|譲渡|設立|上場(?!している)|契約|合意|判断|承認|決議|決定|実行|'
+    r'融資|送金|調達|請求|保証|借入れ?|返済|回収|相殺(?:決済)?|支払|流出|離反|撤退|転売|計上)'
+    r'(?:し(?!にく)|する|すべき|せず|され|でき|を行|を実行|を決議)|'
+    r'借り(?:た|る|て|ま|入)|支払(?:っ|う|い)|貸し付け|買い取|買い付け|見極め|離れ(?:る|た|て|ま)|'
+    r'(?:請求|流出)(?:が起き|が発生|は.{0,15}億円)|保証(?:ゼロ|なし)とする'
+)
+# An abbreviated label still describes an action if it gives an object, amount or counterparty.
+ACTION_LABEL_RE = re.compile(
+    r'(?:を|から|へ(?!の)|に(?=請求|出資|送金)|と(?=相殺)|円|[%％](?!の))[^、。（）()]{0,16}?'
+    r'(?P<label>取得|買収|売却|譲渡|借入|相殺(?:決済)?|'
+    r'請求|決議|支払|前払|(?<!年)回収|転売|出資|返済|送金|保証|実行|計上)(?=$|[（(、])'
+)
+SOURCE_RE = re.compile(r'^(?:[※*＊]\s*\d*\s*)?(?:出典|出所|資料出所|参考文献|ソース|sources?)\s*[:：\s]', re.I)
+BULLET_RE = re.compile(r'^(?:[・•●■◆▶✓①-⑳]|[-*]\s|[0-9０-９]+[.．)）](?!\d))')
+TRANSFER_RE = re.compile(r'送金|譲渡|貸し付け|融資|相殺|借入|借り')
+ARROW_RE = re.compile(r'(?:→|⇒|➜|->|=>)')
+
+
+def actor_pattern(actors: list[str] | None) -> re.Pattern[str]:
+    names = '|'.join(re.escape(a.strip()) for a in actors or [] if a.strip())
+    # 「銀行から」「対象会社の株を」は相手や対象。「当社の取得」のような動作主の「の」は認める。
+    return re.compile(
+        rf'(?:{names or DEFAULT_ACTOR})(?:日本法人|銀行|社長|副社長|氏|様)?\s*'
+        r'(?:(?P<subject>は|が|の(?=取得|買収|出資|判断|決定|請求|保証|借入|返済|流出|離反|売却|相殺))'
+        r'|(?P<other>から|に|へ|と|の|を))'
+    )
+
+
+def action_text(frame) -> str:
+    # PowerPoint stores list markers separately from paragraph text.
+    return '\n'.join(
+        ('•' if p.level or p._p.xpath('./a:pPr/a:buChar|./a:pPr/a:buAutoNum|./a:pPr/a:buBlip') else '') + p.text
+        for p in frame.paragraphs
+    ).strip()
+
+
+def missing_counterparty(sentence: str, position: int, others: list[re.Match]) -> bool:
+    verb = TRANSFER_RE.match(sentence, position)
+    if not verb:
+        return False
+    before = sentence[:position]
+    if verb[0] in ('借り', '借入'):
+        if verb[0] == '借り' and re.search(r'(?:土地|建物|設備|事務所|車両)を$', before):
+            return False
+        return not re.search(r'から|借入先|より', before)
+    if verb[0] == '相殺':
+        return not (any(m['other'] in ('に', 'へ', 'と') for m in others)
+                    or re.search(r'対[^、。]{1,12}売掛金|に対する|への', before))
+    return not (any(m['other'] in ('に', 'へ') for m in others)
+                or re.search(r'(?:社|銀行|氏|先|法人|売主|買主|様)(?:に|へ)', before))
+
+
+def action_warnings(text: str, actor: re.Pattern[str], location: str, slide: int) -> list[Issue]:
+    if re.match(r'^(?:用語の意味|用語解説|用語集)(?:\s|[:：])', text):
+        return []
+    warnings = []
+    # A paragraph break separates items. A lead may put each sentence on its own line.
+    text = re.sub(r'(?<=[をへのとに、はが])\n|(?<=から)\n', '', text)
+    if location == 'リード文・見出し':
+        text = re.sub(r'(?<=。)\n(?!\n)', '', text)
+    carry = False
+    had_counterparty = False
+    prefix, repeats = '', 0
+    for raw in re.findall(r'[^。！？!?\n]+|\n+', text.replace('\v', '')):
+        sentence = raw.strip()
+        inherited, carry = carry, False
+        previous_party, had_counterparty = had_counterparty, False
+        if (not sentence or SOURCE_RE.match(sentence)
+                or re.match(r'^.{1,20}(?:とは[、,]?|[:：]).*(?:こと|もの|制度|倍率|契約条項|を指す|をいう)$', sentence)):
+            prefix, repeats = '', 0
+            continue
+        isolated = location.startswith('表') or BULLET_RE.match(sentence) or ARROW_RE.search(sentence)
+        parties = [m for m in actor.finditer(sentence)
+                   if not (m['other'] == 'を' and re.fullmatch(r'[A-Z]{2,}|[ァ-ヶー]{3,}', m[0][:-1]))]
+        subjects = [m for m in parties if m['subject']]
+        subject = subjects[0] if subjects else None
+        start = subject[0] if subject and subject.start() == 0 and subject['subject'] == 'は' and not isolated else ''
+        repeats = repeats + 1 if start and start == prefix else 1
+        prefix = start
+        if repeats == 3:
+            warnings.append(Issue('WARN', 'L1-12', slide,
+                                  f'{location}で「{prefix}」が3文続きます。主語が明らかなら繰り返しを省けます'))
+        # Never carry an inferred actor across another sentence, an item boundary or a change of roles.
+        carry = bool(not isolated and len(subjects) == 1 and subject['subject'] in ('は', 'が')
+                     and (len(parties) == 1 or (len(parties) == 2 and parties[1]['other'] == 'から')))
+        had_counterparty = len(parties) > 1
+        action = ACTION_RE.search(sentence) or ACTION_LABEL_RE.search(sentence)
+        if not action:
+            continue
+        position = action.start(action.lastgroup or 0)
+        others = [m for m in parties if m['other'] and m.start() < position]
+        continuation = (inherited and not isolated and not subjects and len(others) <= 1
+                        and not (previous_party and others)
+                        and not re.search(r'一方|代わって|代わりに|に対し[、て]|され[たる]|が、', sentence)
+                        and (not others or others[0]['other'] in ('に', 'へ', 'から')))
+        arrows = ARROW_RE.split(sentence)
+        if (len(arrows) == 2 and not any(m['subject'] for m in actor.finditer(arrows[1]))
+                and (ACTION_RE.search(arrows[1]) or ACTION_LABEL_RE.search(arrows[1]))):
+            reason = '矢印の向きと動作主を確認し、送り手・渡すもの・受け手を明記してください'
+        elif re.search(r'(?<!の)顧客(?:と銀行)?が(?:離れ|離反)', sentence):
+            reason = '誰の顧客か、誰が判断・行動するかを確認してください'
+        elif (re.search(r'[%％][^、。]{0,10}取得', sentence)
+              and not re.search(r'株式(?!公開買付)|株の|持分|議決権|保有分|株を|株[0-9０-９]', sentence)):
+            reason = '誰が誰から何の持分を取得するかを確認してください'
+        elif ('相殺' in sentence and '売掛金' in sentence
+              and not re.search(r'対[^、。]{1,12}売掛金|に対する売掛金|への売掛金', sentence)):
+            reason = '誰が誰への売掛金をどの債務と相殺したかを確認してください'
+        elif missing_counterparty(sentence, position, others):
+            reason = '取引の相手を確認し、借入先・送金先・相殺の相手などを明記してください'
+        elif not continuation and (not subject or subject.start() >= position):
+            reason = '動作主を検出できません。誰が・誰に・何をするかを確認してください'
+            if location == '本文・図' and action.lastgroup == 'label':
+                reason = '動作主を検出できません。図では矢印の向きと送り手・受け手を確認してください'
+        else:
+            continue
+        carry = False
+        warnings.append(Issue('WARN', 'L1-12', slide, f'{location}「{sentence}」{reason}'))
+    return warnings
+
+
+# L1-13: Collect definitions in reading order, independently of the XML drawing order.
+@dataclass
+class ReadingBlock:
+    slide: int
+    top: int
+    left: int
+    text: str
+    heading: bool
+
+
+SYMBOL = r'[①-⑳]|(?<![A-Za-zＡ-Ｚ])(?:[XYZＸＹＺ][A-ZＡ-Ｚ]?|[ABＡＢ])社(?!員|長|内)|(?<![A-Z0-9-])[AFS]-\d{2,}(?!\d)'
+SYMBOL_RE = re.compile(SYMBOL)
+ABBR = r'(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,11}(?![A-Za-z0-9])'
+TERM = rf'{SYMBOL}|{ABBR}|[一-龥々ァ-ヶー]{{2,24}}'
+TERM_RE = re.compile(rf'(?:{TERM})(?=とは(?!異な|いえ|限ら)|は[^。\n、]{{1,60}}を(?:指す|いう|意味する))')
+ALIAS_RE = re.compile(rf'[一-龥々ァ-ヶーぁ-んA-Za-z]{{2,}}[（(](?:以下[、, ]*)?[「"]?({SYMBOL}|{ABBR})[」"]?[）)]')
+LABEL_RE = re.compile(rf'(?:{SYMBOL}|{ABBR})(?:[・、/と](?:{SYMBOL}|{ABBR}))*(?=[:：＝=]|は)')
+ROLE = r'仕入先|販売先|取引先|売掛先|発注先|転売先|売主|買主|貸主|借主|買い手|売り手|供給元|代理店|対象会社'
+PAGE_RE = re.compile(
+    r'(?<![A-Za-z])(?:p[.．]|スライド|slide)\s*(\d+)(?!\d|枚)|'
+    r'(?:第\s*)?(\d+)\s*(?:頁|ページ)(?=目?の|参照|を参照|で|に)', re.I)
+PAGE_LIST_RE = re.compile(r'p[.．]\s*\d+(?:\s*[〜～–、,/-]\s*\d+)+', re.I)
+NAMED_REF_RE = re.compile(r'「([^「」\n]{2,40})」(?:を|のページを)?参照')
+
+
+def definitions(text: str) -> Iterator[tuple[str, int]]:
+    """Yield (name, offset) only for introductions, never for a bare mention."""
+    for m in TERM_RE.finditer(text):
+        yield m[0], m.start()
+    for m in ALIAS_RE.finditer(text):
+        yield m[1], m.start(1)
+    for m in LABEL_RE.finditer(text):
+        # Distinguish a glossary entry from an ordinary topic like 「X社は購入した」.
+        tail = text[m.end():]
+        if tail.startswith('は') and not re.match(
+                rf'は(?:[^。、\n]{{0,28}}(?:{ROLE}|取引番号|売買番号|取引の番号)(?=です|で|だ|[。、\n]|$)|'
+                r'[^。、\n]{1,24}(?:売掛金|購入債務|買掛金|貸付金|会社)(?=です|である|だ|[。、\n]|$)|'
+                r'[^。、\n]{1,60}を(?:指す|いう)|[一-龥ァ-ヶーA-Z]{2,12}の[一-龥ァ-ヶーA-Z]{2,16}(?=[、。\n]|$)|'
+                r'[ァ-ヶーA-Z]{3,24}(?=[、。\n]|$))', tail):
+            continue
+        for label in re.finditer(rf'{SYMBOL}|{ABBR}', m[0]):
+            yield label[0], m.start() + label.start()
+    for m in re.finditer(rf'{SYMBOL}|{ABBR}', text):
+        before, after = text[:m.start()], text[m.end():]
+        if (re.match(r'[（(][一-龥ァ-ヶーぁ-ん]{2,24}[）)]', after)
+                or ('①' <= m[0] <= '⑳' and is_item_number(text, m.start())
+                    and re.match(r'\s+[^。、\n]{1,30}(?:売掛金|債務|取引|購入|代金)', after))
+                or re.search(rf'(?:{ROLE})(?:である|の)?$', before)
+                or re.match(r'と(?:呼ぶ|表記する|記す|する)', after)):
+            yield m[0], m.start()
+
+
+def is_item_number(text: str, offset: int) -> bool:
+    # 「① 会社概要」「①調査、②交渉」は見出し。「④を回収」「売掛金④」は参照。
+    before = text[:offset].rstrip(' \t　')
+    after = text[offset + 1:].lstrip()
+    if before.endswith('第') and after.startswith('章'):
+        return True
+    return (not re.match(r'は(?!じめに)|[がをのとにへも・〜～①-⑳]|から|だけ', after)
+            and (not before or before[-1] in '。\n、,：:／/｜|（('
+                 or (text[offset - 1].isspace() and bool(re.search('[①-⑳]', before)))))
+
+
+def reference_warnings(blocks: list[ReadingBlock], slide_count: int) -> list[Issue]:
+    blocks.sort(key=lambda b: (b.slide, b.top, b.left))
+    first: dict[str, tuple[int, int]] = {}
+    headings: dict[str, int] = {}
+    for index, block in enumerate(blocks):
+        if block.heading:
+            headings.setdefault(block.text, block.slide)
+        for name, offset in definitions(block.text):
+            first[name] = min(first.get(name, (index, offset)), (index, offset))
+
+    # Ordinary terms require evidence of a later definition. Symbols are checked even without one.
+    names = sorted((n for n in first if not SYMBOL_RE.fullmatch(n)), key=len, reverse=True)
+    terms = '|'.join(re.escape(n) if JP_CHAR_RE.search(n) else rf'(?<![A-Za-z0-9]){re.escape(n)}(?![A-Za-z0-9])'
+                     for n in names)
+    uses = re.compile(SYMBOL + ('|' + terms if terms else ''))
+    warnings = []
+    seen = set()
+    for index, block in enumerate(blocks):
+        text, page = block.text, block.slide
+        # A standalone range in a contents table maps chapters without assuming their content.
+        if PAGE_LIST_RE.fullmatch(text):
+            continue
+        targets = [int(m[1] or m[2]) for m in PAGE_RE.finditer(text)]
+        targets.extend(headings.get(m[1], 0) for m in NAMED_REF_RE.finditer(text))
+        for target in targets:
+            if page < target <= slide_count and (page, target) not in seen:
+                seen.add((page, target))
+                warnings.append(Issue('WARN', 'L1-13', page, f'後のp.{target}を参照しています。必要な前提を先に示してください'))
+        if not block.heading:
+            continue
+        for m in uses.finditer(text):
+            name = m[0]
+            if (page, name) in seen or ('①' <= name <= '⑳' and is_item_number(text, m.start())):
+                continue
+            where = first.get(name)
+            if where is None:
+                reason = '初出までに定義が見つかりません'
+            elif where <= (index, m.start()):
+                continue
+            else:
+                definition = blocks[where[0]]
+                if definition.slide > page:
+                    reason = f'初めての定義が後のp.{definition.slide}にあります'
+                elif definition.top > block.top:
+                    reason = '初めての定義が同じページの下部・脚注にあります'
+                else:
+                    reason = '同じページの後の箇所で初めて定義しています'
+            seen.add((page, name))
+            warnings.append(Issue('WARN', 'L1-13', page, f'見出し・リード文に「{name}」が登場します。{reason}。初出で説明してください'))
+    return warnings
 
 
 def max_paragraph_pt(p) -> float:
@@ -227,11 +470,53 @@ def rect_overlap_ratio(a: tuple[int, int, int, int], b: tuple[int, int, int, int
     return inter / smaller
 
 
+def approved_copy_issues(prs, rows: list[dict]) -> list[Issue]:
+    """Compare only explicitly named text boxes on the mapped output pages."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('確定稿には1件以上のページを指定してください')
+
+    def normalize(value: str) -> str:
+        return re.sub(r'\s+', '', value)
+
+    def text_boxes(shapes):
+        for shape in shapes:
+            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                yield from text_boxes(shape.shapes)
+            elif shape.has_text_frame:
+                yield shape
+
+    seen = set()
+    issues = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {'page', 'title', 'lead'}:
+            raise ValueError('確定稿の各行にはpage, title, leadを指定してください')
+        page = row['page']
+        if type(page) is not int or page < 1 or page in seen:
+            raise ValueError('pageには重複しない正の整数を指定してください')
+        seen.add(page)
+        for field in ('title', 'lead'):
+            if not isinstance(row[field], str) or not normalize(row[field]):
+                raise ValueError(f'p.{page}の{field}には空でない文字列を指定してください')
+        if page > len(prs.slides):
+            issues.append(Issue('FAIL', 'L1-14', page, '確定稿に対応するページがありません'))
+            continue
+        boxes = list(text_boxes(prs.slides[page - 1].shapes))
+        for field in ('title', 'lead'):
+            name = 'approved-' + field
+            matches = [box for box in boxes if box.name == name]
+            if len(matches) != 1:
+                issues.append(Issue('FAIL', 'L1-14', page, f'{name}が{len(matches)}個あり、照合できません'))
+            elif normalize(matches[0].text) != normalize(row[field]):
+                issues.append(Issue('FAIL', 'L1-14', page, f'{name}が確定稿と一致しません'))
+    return issues
+
+
 def lint_pptx(
     path: str,
     *,
     audience: str = 'internal',
     external_names: list[str] | None = None,
+    actors: list[str] | None = None,
     max_chars: int = 750,
     max_bullet_chars: int = 160,
     max_accent_colors: int = 5,
@@ -245,7 +530,9 @@ def lint_pptx(
 
     issues: list[Issue] = []
     ext_names = [n.strip() for n in (external_names or []) if n.strip()]
+    actor = actor_pattern(actors)
     deck_left_bar_slides: list[int] = []
+    reading_blocks: list[ReadingBlock] = []
 
     for s_idx, slide in enumerate(prs.slides, start=1):
         slide_texts: list[str] = []
@@ -257,6 +544,19 @@ def lint_pptx(
         floating_hbars: list[tuple[int, int, int, int]] = []
         card_rects: list[tuple[int, int, int, int]] = []
 
+        # Standard PowerPoint section layouts and custom chapter dividers.
+        check_actions = s_idx > 1 and not re.search(
+            r'section header|divider|title slide|中表紙|中扉|セクション見出し|タイトル スライド',
+            slide.slide_layout.name, re.I,
+        )
+        if check_actions and len(slide.shapes) <= 5:
+            check_actions = not any(
+                re.match(r'^(?:第[0-9０-９一二三四五六七八九十]+章|Chapter\s+\d+)', shape_text(sh), re.I)
+                for sh in slide.shapes
+            )
+        title = slide.shapes.title
+        lead_warnings: list[Issue] = []
+        body_warnings: list[Issue] = []
         for sh, left, top, width, height in iter_leaf_shapes(slide.shapes):
             txt = shape_text(sh).strip()
             colors, red_runs = extract_colors_and_red_runs(sh)
@@ -347,15 +647,25 @@ def lint_pptx(
                             f'表紙に3要素以上のパイプ区切りメタ帯（A | B | C）があります（AI定型キッカーの削除を検討）: 「{m_pe.group(0)[:40]}」',
                         ))
 
-                # L1-11: Unnatural mid-sentence explicit line break in top lead message
-                if (
+                is_lead = (
                     s_idx > 1
                     and left is not None
                     and top is not None
                     and width is not None
                     and slide_h * 0.05 <= top <= slide_h * 0.22
                     and width >= slide_w * 0.55
-                ):
+                )
+                if not SOURCE_RE.match(txt):
+                    heading = sh == title or (top is not None and top <= slide_h * 0.22)
+                    reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, txt, heading))
+                if check_actions:
+                    if is_lead:
+                        lead_warnings.extend(action_warnings(action_text(sh.text_frame), actor, 'リード文・見出し', s_idx))
+                    else:
+                        body_warnings.extend(action_warnings(action_text(sh.text_frame), actor, '本文・図', s_idx))
+
+                # L1-11: Unnatural mid-sentence explicit line break in top lead message
+                if is_lead:
                     lead_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
                     if (
                         len(lead_lines) >= 2
@@ -425,10 +735,15 @@ def lint_pptx(
                 min_tbl_pt: float | None = None
                 for r_i, row in enumerate(tbl.rows):
                     cells = [c.text.strip() for c in row.cells]
-                    for cell in row.cells:
+                    for c_i, cell in enumerate(row.cells):
                         ct = cell.text.strip()
                         if not ct:
                             continue
+                        if not SOURCE_RE.match(ct):
+                            reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, ct, False))
+                        if check_actions:
+                            location = f'表{r_i + 1}行{c_i + 1}列'
+                            body_warnings.extend(action_warnings(action_text(cell.text_frame), actor, location, s_idx))
                         nonempty_cells += 1
                         if cell.vertical_anchor != MSO_ANCHOR.MIDDLE:
                             uncentered_cells += 1
@@ -470,6 +785,9 @@ def lint_pptx(
                 if left is not None and top is not None and width is not None and height is not None:
                     if left < -tol or top < -tol or (left + width) > (slide_w + tol) or (top + height) > (slide_h + tol):
                         issues.append(Issue('FAIL', 'L1-05', s_idx, '表がスライド領域外にはみ出しています'))
+
+        issues.extend(lead_warnings)
+        issues.extend(body_warnings)
 
         # L1-01: Total slide character density
         total_chars = sum(len(re.sub(r'\s+', '', t)) for t in slide_texts)
@@ -563,6 +881,8 @@ def lint_pptx(
                         'WARN', 'L1-06', s_idx,
                         f'社外資料で相手先名「{name}」に敬称（様）が抜けています（{len(bare)}箇所）',
                     ))
+
+    issues.extend(reference_warnings(reading_blocks, len(prs.slides)))
 
     # L1-10 deck-wide check if left-accent bar pattern is repeated across 3+ slides
     if len(deck_left_bar_slides) >= 3 and not any(i.rule == 'L1-10' for i in issues):
@@ -755,6 +1075,137 @@ def run_selftest() -> int:
             print(f'SELFTEST FAILED: clean deck had issues: {clean_issues}', file=sys.stderr)
             return 1
 
+        # L1-12: Exercise actual text frames and cells, including the exclusions.
+        actor_path = os.path.join(tmp, 'actors.pptx')
+        deck = Presentation()
+        cover = deck.slides.add_slide(deck.slide_layouts[6])
+        cover.shapes.add_textbox(0, 0, Inches(8), Inches(1)).text = '設備を取得する'
+        divider = deck.slides.add_slide(deck.slide_layouts[2])
+        divider.shapes.title.text = '設備を取得する'
+        page = deck.slides.add_slide(deck.slide_layouts[6])
+        table = page.shapes.add_table(1, 3, 0, Inches(3), Inches(9), Inches(1)).table
+        table.cell(0, 0).text = '増資とTOBで63%を取得し、上限を定める（A社試算）。'
+        table.cell(0, 1).text = '17.50億円'
+        table.cell(0, 2).text = '取得対価'
+        page.shapes.add_textbox(0, Inches(2), Inches(8), Inches(1)).text = '売主 → 2月に設備を取得'
+        page.shapes.add_textbox(0, Inches(1), Inches(9), Inches(1)).text = (
+            'A社は業績を推計しており、顧客が離れる前に事業を取得できるかを見極める。'
+            '2月分の一部は売掛金と相殺した。2/16には銀行から17.50億円を追加で借りた。'
+        )
+        page.shapes.add_textbox(0, Inches(5), Inches(9), Inches(1)).text = '出典：設備を取得した経緯'
+        deck.save(actor_path)
+        hits = [i for i in lint_pptx(actor_path, actors=['A社', '銀行', '売主']) if i.rule == 'L1-12']
+        assert len(hits) == 5 and all(i.slide == 3 and i.severity == 'WARN' for i in hits), hits
+        for hit, fragment in zip(hits, ['誰の顧客', '誰への売掛金', '17.50億円', '表1行1列', '矢印']):
+            assert fragment in hit.message, hits
+        for text in [
+            '増資とTOBで63%を二段階で取得し、銀行保証ゼロとする',
+            '2003年に会社分割で設立し、2008年に上場した会社である',
+            'B社とC社は63%しか取得しておらず37%が残る',
+            '2社同時に買取請求が起きた場合の流出は9億円',
+            '銀行から\n17億円借入', '2月に設備を取得', '対象会社の株式を取得する',
+            '売主に請求した', '債務を保証する', '決済の可否を判断する',
+        ]:
+            assert action_warnings(text, actor_pattern(None), '本文', 2), text
+        for text in [
+            'A社の判断で事業を取得した',
+            '当社は銀行から17億円を借りた。対象会社が売主に代金を支払った。',
+            'A社がB社からC社株式の63%を取得する', 'A社 →（設備）→ B社',
+            'A社がB社への売掛金と購入債務を相殺した', '当社の顧客が離反した',
+            '用語の意味\n買収：株式を取得すること', '相殺とは債権と債務を相殺すること',
+            '代金を当社が回収', '当社が\n売主から設備を取得した', '初期費用1億円を2年回収',
+            '※出典：株式を取得した経緯', '取得比率', '借入', '15.83億円',
+        ]:
+            assert not action_warnings(text, actor_pattern(None), '本文', 2), text
+        custom = actor_pattern([' A+B ', '銀行', ''])
+        assert not action_warnings('A+Bは銀行から借りた', custom, '本文', 2)
+        assert action_warnings('ABは銀行から借りた', custom, '本文', 2)
+
+        # L1-12: Inherit only an unambiguous subject in the same passage.
+        default = actor_pattern(None)
+        for passage in [
+            'XYZは調査を始めた。設備を取得した。', '当社はTOBを決議した。設備を取得した。',
+            'テストサンプルは投資を決定した。\n翌月には、銀行から資金を借りた。',
+            '当社は銀行から資金を借りた。設備を取得した。',
+            '当社は契約を承認した。\v売主に代金を支払った。',
+            '当社は設備を取得した。当社は契約を承認した。',
+        ]:
+            assert not action_warnings(passage, default, 'リード文・見出し', 2), passage
+        assert not action_warnings('A+Bは調査を始めた。出資を決定した。', custom, '本文', 2)
+        for passage in [
+            '当社は調査を始めた。・設備を取得した。',
+            '当社は調査を始めた。\n設備を取得した。',
+            '当社は調査を始めた。一方、設備を取得した。',
+            'A社はB社と合意した。C社に送金した。', '当社はA社から資金を借りた。B社に送金した。',
+            '当社は調査を始めた。B社からC社に送金した。',
+            'A社は出資を決めた。17億円を借りた。',
+            '当社はB社の株式を譲渡した。', '当社は債権と債務を相殺した。',
+            '当社は調査を始めた。売主 → 2月に設備を取得',
+            '当社は調査を始めた。調査が終わった。設備を取得した。',
+        ]:
+            assert action_warnings(passage, default, '本文', 2), passage
+        assert action_warnings('当社は調査を始めた。設備を取得した。', default, '表1行1列', 2)
+        repeated = action_warnings('XYZは調査した。XYZは契約した。XYZは投資した。', default, '本文', 2)
+        assert len(repeated) == 1 and '3文' in repeated[0].message, repeated
+
+        frame = page.shapes.add_textbox(0, 0, Inches(9), Inches(1)).text_frame
+        frame.text = '当社は調査を始めた。\n設備を取得した。'
+        assert not action_warnings(action_text(frame), default, 'リード文・見出し', 2)
+        frame.paragraphs[1].level = 1
+        assert action_warnings(action_text(frame), default, 'リード文・見出し', 2)
+
+        # L1-13: Place footnotes first in the XML, last on screen. Check each symbol separately.
+        refs = Presentation()
+        refs.slides.add_slide(refs.slide_layouts[6])
+
+        def ref_slide(lead, note=''):
+            slide = refs.slides.add_slide(refs.slide_layouts[6])
+            if note:
+                slide.shapes.add_textbox(0, Inches(6), Inches(9), Inches(1)).text = note
+            slide.shapes.add_textbox(0, Inches(1), Inches(9), Inches(1)).text = lead
+            return slide
+
+        ref_slide('物流KPIを調べ、XYZが交渉する。', 'XYZは当社を指す。KPIは重要業績評価指標を指す。')
+        ref_slide('設備はX社の拠点に残った。', 'X社は販売先、XA社は仕入先。')
+        ref_slide('X社への売掛金④を購入債務⑦と相殺し、売掛金⑤を回収した。',
+                  '④・⑤は調査委員会が付した売買番号、⑦は自社保有設備を指す。')
+        s = ref_slide('④の金額とXA社の関係を確認する。TOBと特別調査委員会の詳細はp.6を参照。')
+        s.shapes.add_textbox(0, Inches(3), Inches(8), Inches(1)).text = 'スライド7の算式を使用'
+        ref_slide('公開買付け（TOB）を検討する。', '特別調査委員会とは、取引を調査する組織をいう。')
+        ref_slide('①はじめに　② 会社概要　③ 業績推移。TOBの条件はp.6を参照。')
+        s = ref_slide('Y社への支払いと⑳の入金を確認する。')
+        s.shapes.add_textbox(0, 0, Inches(9), Inches(.5)).text = '仕入先のY社と最後の入金（⑳）'
+        ref_slide('売主のA社、B社（買主）、販売先（Z社）、代理店のYA社。')
+        ref_slide('資金の回収。F-02の条件を確認する。F-02は最終契約を指す。')
+        ref_slide('X社とA社の取引。「取引先の一覧」を参照。', '出典：報告書 p.12')
+        ref_slide('取引先の一覧')
+        ref_path = os.path.join(tmp, 'refs.pptx')
+        refs.save(ref_path)
+        findings = [i for i in lint_pptx(ref_path) if i.rule == 'L1-13']
+        expected = {
+            2: ['「KPI」', '「XYZ」'], 3: ['「X社」'], 4: ['「④」', '「⑦」', '「⑤」'],
+            5: ['「TOB」', '「特別調査委員会」', '後のp.6を参照', '後のp.7を参照'],
+            10: ['「F-02」'], 11: ['後のp.12を参照'],
+        }
+        assert len(findings) == sum(map(len, expected.values())), findings
+        for page, fragments in expected.items():
+            for fragment in fragments:
+                assert any(i.slide == page and fragment in i.message for i in findings), (page, fragment, findings)
+        assert all(i.severity == 'WARN' and (i.slide > 4 or '下部・脚注' in i.message) for i in findings)
+        assert all('p.6' in i.message for i in findings if '「TOB」' in i.message or '「特別調査委員会」' in i.message)
+        for symbol in ['X社', 'XA社', 'Y社', 'YA社', 'Z社', 'A社', 'B社', '①', '⑳']:
+            hits = reference_warnings([ReadingBlock(2, 0, 0, f'{symbol}の取引を確認する。', True)], 2)
+            assert len(hits) == 1 and '定義が見つかりません' in hits[0].message, (symbol, hits)
+        assert not reference_warnings([
+            ReadingBlock(2, 0, 0, 'ABC社の業績。① 調査、② 交渉、③ 契約', True),
+            ReadingBlock(2, 1, 0, 'p.4〜8、24', False),
+            ReadingBlock(2, 2, 0, '④と⑤は取引の番号。⑦：設備の購入費。', False),
+            ReadingBlock(3, 0, 0, '売掛金④・⑤と設備代金⑦の関係', True),
+            ReadingBlock(4, 0, 0, '⑧は4月の売掛金。売掛金⑧の入金日を確認する。', True),
+            ReadingBlock(5, 0, 0, '入金先は販売先のX社。公開買付け（TOB）を提案した。', True),
+            ReadingBlock(6, 0, 0, 'X社がTOBに応じた。', True),
+        ], 24)
+
         # 3. L1-07 pdffonts parser unit check
         sample_pdffonts = (
             "name                                 type              encoding         emb sub uni object ID\n"
@@ -765,7 +1216,31 @@ def run_selftest() -> int:
         parsed = parse_pdffonts_output(sample_pdffonts)
         assert parsed == ['NotoSansJP-Regular', 'DejaVuSans'], f'pdffonts parse mismatch: {parsed}'
 
-        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues; L1-07 parser ok)')
+        # L1-14: the same wording elsewhere must not hide a changed lead.
+        draft = Presentation()
+        draft.slides.add_slide(draft.slide_layouts[6])
+        page = draft.slides.add_slide(draft.slide_layouts[6])
+        group = page.shapes.add_group_shape()
+        for name, label in [('approved-title', '売上\n推移'), ('approved-lead', '前期比  増収')]:
+            box = group.shapes.add_textbox(0, 0, Inches(4), Inches(1))
+            box.name, box.text = name, label
+        row = dict(page=2, title='売上推移', lead='前期比増収')
+        assert not approved_copy_issues(draft, [row])
+        page.shapes.add_textbox(0, 0, Inches(4), Inches(1)).text = row['lead']
+        box.text = '前期比減収'
+        result = approved_copy_issues(draft, [row])
+        assert len(result) == 1 and result[0].severity == 'FAIL' and 'approved-lead' in result[0].message
+        box.name = 'approved-title'
+        assert len(approved_copy_issues(draft, [row])) == 2
+        assert approved_copy_issues(draft, [dict(row, page=3)])[0].rule == 'L1-14'
+        for invalid in ([], [row, row], [dict(row, page=True)], [dict(row, lead=' ')], [{}]):
+            try:
+                approved_copy_issues(draft, invalid)
+            except ValueError:
+                continue
+            raise AssertionError(invalid)
+
+        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues; L1-07 parser ok; L1-12 actor/continuation/repetition checks ok; L1-13 reading order checks ok; L1-14 approved copy checks ok)')
         return 0
 
 
@@ -774,6 +1249,8 @@ def main() -> int:
     ap.add_argument('pptx', nargs='?', help='Path to .pptx file')
     ap.add_argument('--audience', choices=['internal', 'external'], default='internal')
     ap.add_argument('--external-names', default='', help='Comma-separated counterparty names to check honorifics')
+    ap.add_argument('--approved-copy', help='JSON list of approved page, title and lead values')
+    ap.add_argument('--actors', default='', help='Comma-separated actor names for L1-12 (default: company names and roles)')
     ap.add_argument('--max-chars', type=int, default=750)
     ap.add_argument('--max-bullet-chars', type=int, default=160)
     ap.add_argument('--max-colors', type=int, default=5)
@@ -793,10 +1270,18 @@ def main() -> int:
         args.pptx,
         audience=args.audience,
         external_names=names,
+        actors=args.actors.split(','),
         max_chars=args.max_chars,
         max_bullet_chars=args.max_bullet_chars,
         max_accent_colors=args.max_colors,
     )
+    if args.approved_copy is not None:
+        try:
+            with open(args.approved_copy, encoding='utf-8') as source:
+                approved = json.load(source)
+            issues.extend(approved_copy_issues(Presentation(args.pptx), approved))
+        except (OSError, ValueError) as exc:
+            ap.error(f'--approved-copy: {exc}')
     if args.pdf:
         allowed = [x.strip() for x in args.allowed_fonts.split(',') if x.strip()]
         issues.extend(check_pdf_fonts(args.pdf, allowed))
