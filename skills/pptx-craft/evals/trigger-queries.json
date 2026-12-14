@@ -1,5 +1,9 @@
 [
   {
+    "query": "確認用の調査台帳を、分類の中でどこを読んでいるか分かるPowerPointとPDFにして。未解決事項の使い道も残して。",
+    "should_trigger": true
+  },
+  {
     "query": "投資委員会向けの資料をpptxで作りたい。まず構成案から一緒に詰めて",
     "should_trigger": true
   },

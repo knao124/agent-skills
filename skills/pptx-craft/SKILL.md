@@ -1,6 +1,6 @@
 ---
 name: pptx-craft
-description: Use this skill when creating, revising, or reviewing PowerPoint (.pptx) decks, executive reports, investment-committee decks, proposals, or manuals. Supports a two-phase workflow (Phase 1 comprehension PPTX and Q&A/audit loop using 2-layer slides—Atomic 1-fact/1-question slides tied 1-to-1 to ssot/facts.yaml plus Synthesis slides—with chart-patterns.md visualization; Phase 2 audience-facing PPTX via ssot-craft oral-exam calibration and ID-based citation/recomposition into main deck and Appendix) as well as single-pass and minor-revision shortcuts. Enforces outline-first gating, 1-main-message-per-slide logic, fact-vs-inference separation, automated PPTX linting (pptx_lint.py), independent review (including 3-second chart check), and PDF/PNG visual verification. Do not use for analyzing past feedback logs to extract new rules (use pptx-retro instead) or non-PPTX SSOT study/oral-exam sessions alone (use ssot-craft instead).
+description: Use this skill when creating, revising, or reviewing PowerPoint (.pptx) decks, executive reports, investment-committee decks, proposals, or manuals. Use for research trees and fact-only review decks. Supports a two-phase workflow (Phase 1 comprehension PPTX and Q&A/audit loop using 2-layer slides—Atomic 1-fact/1-question slides tied 1-to-1 to ssot/facts.yaml plus Synthesis slides—with chart-patterns.md visualization; Phase 2 audience-facing PPTX via ssot-craft oral-exam calibration and ID-based citation/recomposition into main deck and Appendix) as well as single-pass and minor-revision shortcuts. Enforces outline-first gating, 1-main-message-per-slide logic, fact-vs-inference separation, automated PPTX linting (pptx_lint.py), independent review (including 3-second chart check), and PDF/PNG visual verification. Do not use for analyzing past feedback logs to extract new rules (use pptx-retro instead) or non-PPTX SSOT study/oral-exam sessions alone (use ssot-craft instead).
 license: MIT
 ---
 
@@ -46,6 +46,15 @@ license: MIT
    - 既存スライドの軽微な修正・2 回目以降の改訂 → **B（常時品質ゲート）のみ**
 
 ---
+
+## 事実確認用の資料
+
+調査の現在地、裏付けの有無、残る問いを読み手が確認する用途では、[事実確認用の生成手順](references/fact-deck.md) を使う。下記の通常のPhase ①の冒頭説明や集約スライドに代えて、各分類の案内と本文を並べる。意思決定資料への移行は別途行う。構成確認と品質検査は共通。
+
+- `ssot-craft` の調査設計から出力した register.json を `scripts/render_fact_deck.py` に渡す。案内の全分野から現在の分類と項目をたどれるようにし、未確認の分類も残す。
+- 本文の左上は「1.03 企業概要 › 役員の経歴・異動（1/5）› 項目名」。目次と同じ項目名を使う。分母は主分類内の本文枚数で、疑問を含み、案内や別分類からの参照は除く。右上は「事実」「未検証」のいずれかとし、「種別：記載」は表示しない。
+- 原則1件1枚。比較が必要な数値は元IDを残して集約できる。疑問には確認の目的・調査済みの範囲・必要資料を明記する。仮説と推奨は混ぜない。別冊の情報は通常版の案内、図、ノート、リンクに含めない。
+- 目次からのリンク、PDFしおり、元IDとページの対応、掲載した原資料の可読性を確認する。代表例だけでなく、長い見出し、空の分類、負値、資料の訂正箇所も点検する。
 
 ## Phase ①：情報理解フェーズ（理解用 PPTX × 質疑応答・追加調査ループ）
 

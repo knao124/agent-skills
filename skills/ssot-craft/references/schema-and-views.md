@@ -4,7 +4,19 @@
 
 ---
 
-## 1. `ssot/facts.yaml`（Fact 層の正本）
+## 新規台帳の仕様（meta.schema_version が整数の2）
+
+実行例は同梱の [facts.yaml](../assets/templates/facts.yaml) と [thesis.yaml](../assets/templates/thesis.yaml) を参照する。既存の必須項目に加えて次を使う。
+
+- `id` と `slide_id` は一意で、並べ替えても振り直さない。`legacy_id` は移行元。説明用の `fact_refs` は現行IDだけを参照する。
+- `as_of` は情報を評価した基準日で、`updated_at` は編集日。対象期間は見出しか本文にも書く。`locator` は原本のページ、節、表、発言位置など。`fact` と `unverified_claim` には `source_url` を残す。取得できないときは `source_check` に不足内容を明記する。対象資料と該当箇所を特定できない主張は未検証にする。
+- `assumption` は仮定を置いた理由を、`judgment` は判断主体と条件を明記する。根拠の参照は `input_refs` に列挙する。
+- `calculation` は `formula`、`input_refs`、`number`、`unit` を持つ。例は `{F-A}+{F-B}`。入力にも数値と単位を付ける。四則演算、括弧、累乗 ** のみを使い、単位換算も式に書く。各段階でPythonのroundを使い、`precision` は小数桁数（既定2、0〜12）。表示用の文章と単位の妥当性は人が確認する。丸め前の値が必要な場合は途中の桁を保持する。
+- `open_question` は `verification` に確認資料と手順を、`decision_impact` に回答で変わる判断を記す。
+- `restricted: true` は理解用の末尾にのみ表示する。通常レコードや説明用の参照から隔離し、外部配布前に自由記述も確認する。
+- S1-14 は欠落、参照切れ、循環、再計算の不一致、制限情報への不正な参照で生成を止める。事実の正しさや原文との網羅性は別に照合する。
+
+## 1. 旧形式の `ssot/facts.yaml`（schema_version なし）
 
 一次資料・検証済み事実・外部申告・自社試算・未確認論点を一元管理する。
 

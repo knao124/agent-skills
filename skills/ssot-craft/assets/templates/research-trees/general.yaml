@@ -1,0 +1,18 @@
+title: 調査設計の最小例
+sections:
+- code: '1'
+  title: 対象と範囲
+  branches:
+  - code: '1.01'
+    title: 対象・期間・母集団
+    question: どの対象と期間が記録に含まれ、どこが抜けているか。
+    purpose: 比較の前提をそろえ、集計から漏れた対象を特定する。
+    request: 調査対象一覧、期間別の原記録、集計条件
+- code: '2'
+  title: 実績
+  branches:
+  - code: '2.01'
+    title: 実績と内訳
+    question: 同じ単位と期間で集計した実績は内訳の合計と一致するか。
+    purpose: 比較に使える実績を確定し、差異が残る箇所を再調査する。
+    request: 集計表、元の明細、修正履歴
