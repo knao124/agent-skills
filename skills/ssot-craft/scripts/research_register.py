@@ -378,6 +378,19 @@ def compile_register(tree, doc, project):
             )
             require(not key.startswith(("GAP-", "PL-")), f"予約ID {key}")
     active = {k for k in rows if eligible[k]}
+    # Selection belongs to this tree. Never write its classifications to the ledger.
+    selection = None
+    if "selection" in tree:
+        entries = tree["selection"]
+        require(isinstance(entries, list) and all(isinstance(e, dict) for e in entries),
+                "selection は id と branch の配列")
+        selection = unique(entries, "id")
+        require(set(selection) <= active, "採用IDが未定義、制限情報、または掲載対象外")
+        active = set(selection)
+        for key, entry in selection.items():
+            fields(entry, "branch")
+            require(set(rows[key].get("input_refs", [])) <= active,
+                    f"{key}: 入力IDも selection に指定する")
     source_map, owners, pages = {}, {}, {}
     omitted = {}
     for s in chapters.values():
@@ -390,12 +403,12 @@ def compile_register(tree, doc, project):
                 omitted[code] = b.get("exclude_reason") or s["exclude_reason"]
             pages[code] = []
     for k in active:
-        b = rows[k].get("branch")
+        b = selection[k]["branch"] if selection is not None else rows[k].get("branch")
         require(
             b in branches and b not in omitted, f"{k}: 分類が未指定、未定義または対象外"
         )
         require(
-            rows[k].get("domain") == domains[b], f"{k}: domainとbranchの分野が不一致"
+            selection is not None or rows[k].get("domain") == domains[b], f"{k}: domainとbranchの分野が不一致"
         )
         owners[k] = b
 

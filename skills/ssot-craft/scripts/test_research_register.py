@@ -173,6 +173,38 @@ class TestRegister(unittest.TestCase):
     def build(self):
         return compile_register(self.t, self.d, self.p)
 
+    def test_selection_is_independent_of_ledger(self):
+        from copy import deepcopy
+
+        base = self.d["facts"][0]
+        base.pop("branch")
+        self.d["facts"] = [
+            dict(base, id=f"F{i}", slide_id=f"S{i}", label=f"記録{i}", value=f"対象{i}の記録。")
+            for i in range(300)
+        ]
+        before = deepcopy(self.d)
+        for start, branch in [(0, "1.01"), (100, "2.01")]:
+            ids = {f"F{i}" for i in range(start, start + 100)}
+            self.t["selection"] = [dict(id=k, branch=branch) for k in sorted(ids)]
+            register, mapping, _ = self.build()
+            self.assertEqual({k for refs in mapping.values() for k in refs}, ids)
+            self.assertNotIn("対象299の記録。", str(register))
+            self.assertEqual(self.d, before)
+        self.t["selection"] = []
+        register, mapping, _ = self.build()
+        self.assertFalse(any(mapping.values()))
+        self.assertTrue(all(b["coverage"] != "確認済" for s in register["sections"]
+                            for b in s["branches"]))
+
+    def test_selection_rejects_broken_references(self):
+        self.d["facts"][0]["restricted"] = True
+        for ids in [["F1"], ["missing"], ["F2", "F2"], ["C1"], ["F3"], ["J1"]]:
+            self.t["selection"] = [dict(id=k, branch="2.01") for k in ids]
+            with self.subTest(ids=ids), self.assertRaises(ValueError):
+                self.build()
+        self.t["selection"] = [dict(id=k, branch="2.01") for k in ("F2", "F3", "C1")]
+        self.build()
+
     def test_design_before_facts(self):
         event = self.p / "case.yaml"
         event.write_text("""code: '10'
