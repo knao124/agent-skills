@@ -106,7 +106,7 @@ python3 scripts/research_register.py /tmp/example-company --init assets/template
 ```
 
 1. 共通の枝は比較の軸にする。適用条件を確認し、該当しない枝には exclude_reason を書く。非開示は対象外にしない。
-2. 課金方法と費用の発生単位から [従量課金](../assets/templates/business-models/sms.yaml)、[設備賃貸](../assets/templates/business-models/lease.yaml)、[受託開発](../assets/templates/business-models/projects.yaml) を選ぶ。複数あれば --model を繰り返す。提供、課金、請求、入金を分ける。顧客別と用途別で同じ数量を二度足さない。事業別の合計と連結の差は調整項目で照合する。
+2. 課金方法と費用の発生単位から製造、店内飲食、惣菜販売、[SMS配信](../assets/templates/business-models/sms.yaml)、[設備賃貸](../assets/templates/business-models/lease.yaml)、[受託開発](../assets/templates/business-models/projects.yaml) を選ぶ。複数あれば --model を繰り返す。提供、課金、請求、入金を分ける。顧客別と用途別で同じ数量を二度足さない。事業別の合計と連結の差は調整項目で照合する。
 3. 特定の契約、係争、買収などが複数分野にまたがる場合、案件の research_tree.yaml と facts.yaml の domains に当該事象の分野を追加する。会社固有の相手先や金額は案件にだけ記録する。主分類と related で同じ事実を共有する。
 4. 分類ごとの question と checks を読み、調査対象に合わせて絞る。根拠を得たら checked の「未調査」を調べた範囲に置き換え、直接の答えだけを refs に指定する。数値を引用する際の留保は事実に付ける。確認済みはあくまで指定した問いの範囲に限る。
 
@@ -135,7 +135,43 @@ python3 scripts/research_register.py /tmp/design-example --init assets/templates
 design/ に独立した3ファイルを作る。台帳や過去の成果物は読まない。
 
 - company.yaml は連結範囲、各事業の規模と利益、資金、株主、監督体制を扱う。
-- business.yaml は事業ごとに共通の問いを繰り返し、収益モデル固有の計算単位を加える。同じモデルで市場や契約条件が異なる場合は事業を分ける。報告セグメントと収益モデルの対応は別に確認する。
+- business.yaml は事業ごとに該当する問いを選び、収益モデル固有の計算単位を加える。同じモデルで市場や契約条件が異なる場合は事業を分ける。報告セグメントと収益モデルの対応は別に確認する。
 - events.yaml は取引や出来事を起点に、当事者、証拠、影響する期間と勘定を追う。cross_checks は照合先、models は関係するモデルの一覧。全社に関わる事象は事業に従属させない。
 
 照合先は参照にとどめる。全社の調査から同じ事業や事象を重複計上しない。事業別の数字を連結値に戻せるか、数量と単価の母集団が一致するか、事象を複数の観点から検証できるかを確認する。適用外の理由と未調査を分ける。設計のレビュー後、元IDと設計上の問いを対応付ける。通常の --init は従来の台帳初期化用で、この3ファイルを自動で取り込まない。
+
+
+## 企業分析の観点を選ぶ
+
+初めに対象を全社、個別事業、個別事象の三つに分ける。次に[観点一覧](../assets/templates/research-trees/company-lenses.yaml)の問いを読み、何をどこまで説明するか決める。最後に各観点から必要な調査項目を選ぶ。既存の9分野は記録の参照先で、全社9観点とは対応順が異なる。
+
+- 全社は対象範囲、事業構成、業績の変化、利益と現金、投資と回収、支払能力、経営と組織、所有と監督、開示の信頼性と事業継続を確認する。報告セグメントから全社費用と内部消去を経て連結額へ戻す。価格評価や買い手の事情は別の分析に置く。
+- 事業は顧客と用途、市場と需要、競争環境、自社の競争力、売上の発生、採算、供給能力、必要資本と資金回収を確認する。まず提供先、収益単位、費用、資金回収を一例でたどる。事業規模が小さくても重大な損失や供給停止があり得る箇所を確認する。
+- 個別事象は発生と発覚、当事者と影響範囲、原因、損益と資金、対応と復旧、監督と再発防止、未解決事項をたどる。取引があれば契約、履行、決済、会計処理を加える。事故の原因に関する会社の説明と調査者の推論を分ける。
+
+観点同士は足さない。内訳を作る親では一つの分解軸を決め、並べる単位、境界例、二つに当たる場合の置き場を揃える。深掘りは答えが変わり得るところに絞る。初読後に設計に使わなかった資料で漏れと重複を試す。未採用の記録は台帳に残す。
+
+### 収益の単位から選ぶ
+
+| --model | 最初に照合するもの | 混同しやすいもの |
+|---|---|---|
+| [manufacturing](../assets/templates/business-models/manufacturing.yaml) | 品番別の出荷、検収、請求 | 最終需要家と売上先、加工料と材料込みの単価 |
+| [restaurant](../assets/templates/business-models/restaurant.yaml) | 店舗・時間帯別の人数と客単価 | 人数とレシート枚数 |
+| [deli](../assets/templates/business-models/deli.yaml) | 区画・商品別の販売数量と実現単価 | レジ売上と施設の精算額 |
+| sms | 課金通数と従量料、固定料 | 送信と課金、長文分割、再送 |
+| lease | 資産ごとの契約と入金 | 貸出可能、契約済み、実稼働 |
+| projects | 案件ごとの進捗、検収と請求 | 見積工数と実績、追加費用 |
+
+店内飲食と惣菜販売を営む会社では --model restaurant --model deli を併用する。匿名客の再来店率は既存店の売上伸び率から推定しない。個人識別のない場合、2.05、2.13～2.15、4.05～4.07 で何が観測できるかを確認し、拠点の比較と個人の継続を別の問いにする。2.04 では施設への依存と顧客集中を分ける。既存拠点は両期間を通じ営業した拠点とし、改装、閉鎖、新規を別掲する。
+
+未収録の業種は取引一件から作る。例えば月額サービスなら有料契約月数と料金、卸なら自己勘定と手数料取引、小売なら既存店と新店を区別する。設備や敷金の回収は顧客獲得費が非該当でも確認する。
+
+### 設計から実査への引き継ぎ
+
+1. --design-only の出力で lenses の primary から主な問いをたどり、related は別の観点から参照する。モデルの各問いは lens に所属し、base は従来の台帳との照合先を示す。例えば製造の資金拘束は事業の B8 で調べ、全社の 7.10 と突き合わせる。
+2. 設計時に採用した共通コード、モデルの問いの id、事象コードを控える。新規案件では同じモデルで通常の --init を一度だけ実行する。既存案件は現行台帳に必要な問いを追加する。選んだ問いの文言と必要資料を research_tree.yaml に移し、事象は前述の手順で追加する。採用したコードと id が全てあるか、外した問いが戻っていないかを照合する。モデル内の項目順で id が決まるため、版をまたぐ場合は path と問いの内容も照合する。
+3. 公開資料だけで調べる場合は注記、拠点一覧、料金表、許認可記録などから確認できた範囲を残す。例えば商品別原価が得られない場合は全社粗利率を代用せず、算出できない指標と必要な原本を記す。未着手、探索済み未入手、入手済み未読を調査メモに残す。対象外と判断した根拠がない場合は適用判断を保留する。
+
+### 設計の参考資料
+
+[CFA Instituteの企業分析](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/company-analysis-past-and-present)と[業界分析](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/industry-and-competitive-analysis)を、企業実績と外部環境を分ける参考にした。[HBSの競争要因](https://www.isc.hbs.edu/strategy/business-strategy/Pages/the-five-forces.aspx)と[競争上の位置づけ](https://www.isc.hbs.edu/strategy/business-strategy/Pages/strategic-positioning.aspx)から業界構造と自社の違いを別に問う。[McKinseyの長期業績評価](https://www.mckinsey.com/capabilities/strategy-and-corporate-finance/our-insights/measuring-long-term-performance)を参考に投資と回収を対応させた。観点数と分類はこのスキルで定めた。

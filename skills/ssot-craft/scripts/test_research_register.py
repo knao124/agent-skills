@@ -242,6 +242,28 @@ branches:
         with self.assertRaises(ValueError):
             design(*args, event=event)
 
+    def test_company_lenses(self):
+        from collections import Counter
+        from research_register import MODELS
+        args = self.p, TEMPLATES / "company-core.yaml", "架空会社", "2026-01-01", MODELS
+        design(*args)
+        docs = [load_yaml(self.p / f"design/{name}.yaml") for name in ("company", "business")]
+        for doc, n in zip(docs, (9, 8)):
+            self.assertEqual(len(doc["lenses"]), n)
+            self.assertEqual(Counter(k for row in doc["lenses"] for k in row["primary"]),
+                             Counter(b["code"] for s in doc["sections"] for b in s["branches"]))
+        models = docs[1]["models"]
+        self.assertEqual({m["id"] for m in models}, set(MODELS))
+        checks = {c["id"]: c for m in models for c in m["checks"]}
+        self.assertTrue(all(c["lens"].startswith("B") for c in checks.values()))
+        self.assertEqual({c["lens"] for c in checks.values() if c["base"] == "7.10"}, {"B8"})
+        self.assertEqual(checks["sms-7"]["lens"], "B6")
+        init(*args)
+        tree = load_yaml(self.p / "ssot/research_tree.yaml")
+        reg, _, _ = compile_register(tree, load_yaml(self.p / "ssot/facts.yaml"), self.p)
+        actual = [c["id"] for s in reg["sections"] for b in s["branches"] for c in b.get("checks", [])]
+        self.assertCountEqual(actual, checks.keys())
+
     def test_combined_models(self):
         template = TEMPLATES / "company-core.yaml"
         init(self.p, template, "架空会社", "2026-01-01", ["sms", "lease", "projects"])
