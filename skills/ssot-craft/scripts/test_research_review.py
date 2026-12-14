@@ -128,6 +128,12 @@ class TestReview(unittest.TestCase):
             self.assertEqual(run("--snapshot").returncode, 0)
             self.assertNotEqual(run("--snapshot").returncode, 0)
             result = run(*handoff)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("1.01/@", json.loads((root / "review_result.json").read_text())["issues"][-1])
+            self.review["evidence_review"] = {"1.01/@": "原本の対象と設立日の記述を照合"}
+            self.review["revision"] = self.check()["revision"]
+            (root / "review.yaml").write_text(yaml.safe_dump(self.review))
+            result = run(*handoff)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(
                 json.loads((root / "review_result.json").read_text())["issues"]

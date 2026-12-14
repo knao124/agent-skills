@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from render_views import load_yaml
+from company_scope import load_design as load_yaml
 
 
 def digest(value):
@@ -131,7 +131,7 @@ def check_review(tree, doc, previous, frozen, review):
     }
 
 
-def handoff(project: Path, tree, doc, previous_file):
+def handoff(project: Path, tree, doc, previous_file, register):
     root = project / "ssot"
     previous = load_yaml(previous_file) if previous_file else {"facts": []}
     review = load_yaml(root / "review.yaml") if (root / "review.yaml").exists() else {}
@@ -150,8 +150,17 @@ def handoff(project: Path, tree, doc, previous_file):
         review,
     )
     # Keep the crosswalk with the private ledger, outside distributable views.
-    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     print(report["counts"])
+    pending = [q["key"] for s in register["sections"] for b in s["branches"]
+               for q in b["evidence_audit"] if q["needs_review"]]
+    notes = review.get("evidence_review", {})
+    if not isinstance(notes, dict) or set(notes) - set(pending):
+        report["issues"].append("evidence_review の対象を確認")
+    else:
+        missing = [key for key in pending if not isinstance(notes.get(key), str) or not notes[key].strip()]
+        if missing:
+            report["issues"].append("条件未設定の回答に独立照合の記録が必要 " + "、".join(missing))
+    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if report["issues"]:
         (root / "review_result.json").write_text(text, encoding="utf-8")
         raise SystemExit("\n".join(report["issues"]))

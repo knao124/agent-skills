@@ -120,3 +120,58 @@ class EvidenceRequirements(unittest.TestCase):
             path.write_text("dimensions: {区分: 推計, 区分: 実績}", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "キー重複"):
                 load_yaml(path)
+
+    def test_reuse_without_ledger_changes(self):
+        from copy import deepcopy
+        self.prepare("restaurant", "restaurant-8", {"対象":"既存店"})
+        self.record("A")
+        del self.doc["facts"][0]["subject"]
+        original = deepcopy(self.doc)
+        self.q.update(answer="確認済", checked="原表と照合", refs=["A"])
+        with self.assertRaisesRegex(ValueError, "対象が不一致"):
+            self.run_case()
+        self.tree["source_annotations"] = {"A": dict(subject="unit", dimensions={"対象":"既存店"},
+                                                     checked="原表の見出しと店舗一覧を照合")}
+        self.assertEqual(self.run_case()["coverage"], "確認済")
+        self.assertEqual(original, self.doc)
+        self.doc["facts"][0]["dimensions"] = {"対象":"全店舗"}
+        with self.assertRaisesRegex(ValueError, "上書き"):
+            self.run_case()
+
+    def test_disagreement_and_corroboration(self):
+        from research_register import answer_status
+        q = dict(requirements={"fixed":{"対象":"出荷"}}, checked="原表", refs=["a","b"], answer="確認済")
+        rows = {k:dict(dimensions={"対象":"出荷"}, number=40, unit="箱", epistemic="fact",
+                       value="出荷は40箱増加した。") for k in q["refs"]}
+        def status():
+            return answer_status(q, rows, set(rows), dict.fromkeys(rows, "c"), "c")
+        self.assertEqual(status(),"確認済")
+        rows["b"]["value"] = "出荷は40箱減少した。"
+        with self.assertRaisesRegex(ValueError, "異なる根拠"):
+            status()
+        q.update(answer="一部確認", conflict="増減方向が不一致", missing="正しい方向")
+        self.assertEqual(status(),"一部確認")
+
+    def test_legacy_coverage(self):
+        from evidence_scope import audit_questions
+        b = dict(code="x", checked="未調査", question="問", checks=[
+            dict(id="one", checked="未調査", question="問", refs=[])])
+        def audit(separate):
+            return audit_questions(b, {"a":{"epistemic":"fact"}}, {"a"}, separate, "未調査", {"a":"x"})
+        self.assertEqual(len(audit(True)), 1)
+        b["review"] = {"refs":["a"]}
+        self.assertEqual([x["key"] for x in audit(False)],["x/@","x/one"])
+        self.assertTrue(audit(False)[0]["needs_review"])
+        del b["review"], b["checks"]
+        self.assertEqual(audit(False)[0]["candidates"], ["a"])
+        self.assertFalse(audit(False)[0]["refs"])
+
+    def test_legacy_refs_cannot_skip_direct_validation(self):
+        from evidence_scope import audit_questions
+        b = dict(code="x", review={"refs":["a"]}, requirements={"fixed":{"期間":"前期"}})
+        rows = {"a":dict(epistemic="fact", dimensions={"期間":"前期"})}
+        with self.assertRaisesRegex(ValueError,"refs"):
+            audit_questions(b,rows,{"a"},True,"未調査",{"a":"x"})
+        b["refs"] = ["a"]
+        with self.assertRaisesRegex(ValueError,"分類外"):
+            audit_questions(b,rows,{"a"},True,"確認済",{"a":"y"})

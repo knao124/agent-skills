@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from company_scope import load_design as load_yaml, signature, subjects, validate_plan
-from evidence_scope import coverage, match_evidence
+from evidence_scope import annotated_rows, audit_questions, coverage, divergent_parts, match_evidence
 from render_views import WEAK_SOURCE_RE, check_atomic
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -337,6 +337,9 @@ def answer_status(item, rows, active, owners, code, explicit=False):
     incomplete = item.get("conflict") or item.get("missing")
     if "requirements" in item:
         matched = match_evidence(item["requirements"], refs, rows)
+        differences = divergent_parts(matched, rows)
+        if differences and not item.get("conflict"):
+            raise ValueError(f"{code} の同じ内訳に異なる根拠があります。差を conflict に記録 " + "、".join(differences))
         absent = [name for name, ids in matched.items() if not ids]
         if absent and item.get("answer") == "確認済":
             raise ValueError(f"{code} の直接根拠が不足 " + "、".join(absent))
@@ -482,6 +485,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 visible = sorted(str(k) for k in missing if eligible.get(k))
                 detail = "、".join(visible) or "未定義または掲載対象外"
                 raise ValueError(f"{key}: 計算・図表の参照先を選択できません。{detail}")
+    rows = annotated_rows(rows, tree.get("source_annotations", {}), active)
     source_map, owners, pages = {}, {}, {}
     omitted = {}
     for s in chapters.values():
@@ -877,12 +881,12 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             )
             results = []
             checks = b.get("checks", [])
-            require("requirements" not in b, "根拠条件は分類の checks 内の問いに指定")
+            require(not b.get("group_only") or "requirements" not in b, "見出しに根拠条件は指定できません")
             if b.get("group_only"):
                 require(not {"answer", "refs", "checked", "missing", "conflict"}.intersection(b),
                         f"{code}: 見出しに回答を記載できません。配下の問いへ移してください")
             separate = not b.get("group_only") and (
-                any(key in b for key in ("answer", "refs", "missing", "conflict"))
+                any(key in b for key in ("answer", "refs", "missing", "conflict", "requirements"))
                 or str(b.get("checked", "")).strip() == "未調査"
                 or any(c["id"].rsplit("-", 1)[0] in MODELS for c in checks)
             )
@@ -997,6 +1001,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                        if separate else {}),
                     **({"applicability": b["applicability"]} if b.get("applicability") else {}),
                     **({"checks": results} if results else {}),
+                    "evidence_audit": audit_questions(b, rows, active, separate, state, owners),
                     "coverage": state,
                     "items": items,
                     "related": related,
@@ -1056,12 +1061,15 @@ def publish(project, register, mapping, omitted):
         register["notice"] + "　" + register["as_of"],
         "",
     ]
-    questions = [q for section in register["sections"] for branch in section["branches"]
-                 for q in branch.get("checks", []) if q["status"] != "対象外"]
-    if questions:
-        count = sum("evidence_by_part" in q for q in questions)
-        lines.append(f"個別の問い{len(questions)}件のうち、根拠条件を設定した問いは{count}件。"
-                     "条件未設定の問いでは、対象や内訳の一致を機械検査していません。")
+    audit = [q for section in register["sections"] for branch in section["branches"]
+             for q in branch["evidence_audit"]]
+    if audit:
+        direct = [q for q in audit if q["refs"]]
+        count = sum(q["status"] != "条件未設定" for q in audit)
+        unchecked = sum(q["status"] == "条件未設定" for q in direct)
+        lines.append(f"対象{len(audit)}問中、根拠条件を設定した問いは{count}件。"
+                     f"直接根拠を持つ{len(direct)}問のうち{unchecked}問は条件未設定。"
+                     "条件一致は記録した属性の一致を示します。原資料の正しさは別途確認してください。")
     if register.get("deferred"):
         lines.append("## 採用範囲外の候補（観点見出しと個々の問いを含む。進捗集計外）")
         for key, entry in register["deferred"].items():
@@ -1071,6 +1079,11 @@ def publish(project, register, mapping, omitted):
         for b in s["branches"]:
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
+            for entry in b["evidence_audit"]:
+                lines.append(f'- {entry["key"]}　根拠の照合　{entry["status"]}')
+                for key, label in (("other_branch", "旧回答の他分類参照・要照合"), ("candidates", "直接根拠を未指定の参考候補"), ("missing_subject", "対象ID未記録"), ("missing_dimensions", "属性未記録")):
+                    if entry[key]:
+                        lines.append("  - " + label + "　" + "、".join(entry[key]))
             if b.get("response"):
                 lines.append(f'主な問い　{b["response"]["status"]}　{b["response"]["checked"]}')
             if b.get("applicability"):
@@ -1184,7 +1197,7 @@ if __name__ == "__main__":
     output = compile_register(tree, doc, p)
     if args.handoff:
         from research_review import handoff
-        report = handoff(p, tree, doc, args.previous)
+        report = handoff(p, tree, doc, args.previous, output[0])
         if reasons := json.loads(report)["deferred_reasons"]:
             output = compile_register(tree, doc, p, deferred_reasons=reasons)
     publish(p, *output)
