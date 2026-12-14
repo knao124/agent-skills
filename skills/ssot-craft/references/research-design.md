@@ -84,3 +84,33 @@ python3 scripts/research_register.py /tmp/example-company --init assets/template
 2. 課金方法と費用の発生単位から [従量課金](../assets/templates/business-models/sms.yaml)、[設備賃貸](../assets/templates/business-models/lease.yaml)、[受託開発](../assets/templates/business-models/projects.yaml) を選ぶ。複数あれば --model を繰り返す。提供、課金、請求、入金を分ける。顧客別と用途別で同じ数量を二度足さない。事業別の合計と連結の差は調整項目で照合する。
 3. 特定の契約、係争、買収などが複数分野にまたがる場合、案件の research_tree.yaml と facts.yaml の domains に当該事象の分野を追加する。会社固有の相手先や金額は案件にだけ記録する。主分類と related で同じ事実を共有する。
 4. 分類ごとの question と checks を読み、調査対象に合わせて絞る。根拠を得たら checked の「未調査」を調べた範囲に置き換え、直接の答えだけを refs に指定する。数値を引用する際の留保は事実に付ける。確認済みはあくまで指定した問いの範囲に限る。
+
+## 台帳を移す前に全社・個別事業・個別事象を分ける
+
+企業分析の設計を先に確認する場合は、スキル直下で次を実行する。事象の例は案件内の event.yaml に置く。事象がなければ --event を省く。
+
+```yaml
+code: '10'
+title: 個別事象
+branches:
+- code: E01
+  group: 拠点移転
+  title: 移転期間の二重負担
+  question: 新旧の賃料が重なった期間と支払額はいくらか。
+  purpose: 継続する賃料と一時的な支出を区別する。
+  request: 賃貸契約、解約通知、振込記録
+  cross_checks: ['7.07', '7.14']
+  models: []
+```
+
+```sh
+python3 scripts/research_register.py /tmp/design-example --init assets/templates/research-trees/company-core.yaml --title 架空会社 --as-of 2026-01-01 --model sms --model lease --event event.yaml --design-only
+```
+
+design/ に独立した3ファイルを作る。台帳や過去の成果物は読まない。
+
+- company.yaml は連結範囲、各事業の規模と利益、資金、株主、監督体制を扱う。
+- business.yaml は事業ごとに共通の問いを繰り返し、収益モデル固有の計算単位を加える。同じモデルで市場や契約条件が異なる場合は事業を分ける。報告セグメントと収益モデルの対応は別に確認する。
+- events.yaml は取引や出来事を起点に、当事者、証拠、影響する期間と勘定を追う。cross_checks は照合先、models は関係するモデルの一覧。全社に関わる事象は事業に従属させない。
+
+照合先は参照にとどめる。全社の調査から同じ事業や事象を重複計上しない。事業別の数字を連結値に戻せるか、数量と単価の母集団が一致するか、事象を複数の観点から検証できるかを確認する。適用外の理由と未調査を分ける。設計のレビュー後、元IDと設計上の問いを対応付ける。通常の --init は従来の台帳初期化用で、この3ファイルを自動で取り込まない。

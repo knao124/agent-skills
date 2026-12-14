@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from research_register import TEMPLATES, compile_register, init, load_yaml
+from research_register import design, TEMPLATES, compile_register, init, load_yaml
 
 
 def example():
@@ -172,6 +172,43 @@ class TestRegister(unittest.TestCase):
 
     def build(self):
         return compile_register(self.t, self.d, self.p)
+
+    def test_design_before_facts(self):
+        event = self.p / "case.yaml"
+        event.write_text("""code: '10'
+title: 個別契約
+branches:
+- code: '10.01'
+  group: 契約
+  title: 契約の解除
+  question: 解除日はいつか。
+  purpose: 売上の計上期間を確認する。
+  request: 契約書
+  cross_checks: ['7.01']
+""")
+        args = self.p, TEMPLATES / "company-core.yaml", "架空会社", "2026-01-01", ["sms"]
+        for bad in ["  refs: [F1]", "  checked: 確認済", "  review_note: 既読"]:
+            other = self.p / "bad.yaml"
+            other.write_text(event.read_text() + bad)
+            with self.assertRaises(ValueError):
+                design(*args, event=other)
+        other.write_text(event.read_text().replace("7.01", "88.88"))
+        with self.assertRaises(ValueError):
+            design(*args, event=other)
+        design(*args, event=event)
+        doc = load_yaml(self.p / "design/events.yaml")
+        self.assertEqual(doc["branches"][0]["cross_checks"], ["7.01"])
+        biz = load_yaml(self.p / "design/business.yaml")
+        co = load_yaml(self.p / "design/company.yaml")
+        self.assertEqual([m["id"] for m in biz["models"]], ["sms"])
+        codes = [b["code"] for d in [co, biz] for s in d["sections"] for b in s["branches"]]
+        self.assertEqual(len(codes), len(set(codes)))
+        self.assertEqual(len(codes), 81)
+        self.assertNotIn("2.06", [b["code"] for s in co["sections"] for b in s["branches"]])
+        self.assertFalse((self.p / "ssot/facts.yaml").exists())
+        self.assertFalse((self.p / "views").exists())
+        with self.assertRaises(ValueError):
+            design(*args, event=event)
 
     def test_combined_models(self):
         template = TEMPLATES / "company-core.yaml"

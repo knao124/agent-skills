@@ -4,24 +4,30 @@ checks:
 - base: '6.03'
   path: 設備／権利
   question: どの機番を所有し、どの機番に担保があるか。
+  purpose: 貸し出せる設備を特定する。
   request: 台帳と担保明細
 - base: '2.06'
   path: 売上高／稼働
   question: 貸出可能台数、契約台数、実稼働時間はいくらか。
+  purpose: 契約がない時間と契約後の休止を分ける。
   request: 機番別稼働記録
 - base: '2.07'
   path: 売上高／賃料
   question: 賃料、最低保証、休止時の減額条件は何か。
+  purpose: 休止や最低保証が請求額に与える影響を測る。
   request: 契約と請求明細
 - base: '2.08'
   path: 原価／運転費
   question: 保守費・光熱費・減価償却費の負担者と金額は何か。
+  purpose: 貸主が負担する費用を賃料収入と照合する。
   request: 費用明細と償却台帳
 - base: '7.10'
   path: 入金／差額
   question: 請求額と入金額の差はいくらか。
+  purpose: 支払いの遅れと請求の修正を分ける。
   request: 入金消込表
 - base: '7.05'
   path: 満了／回収
   question: 返却、撤去、再貸出、売却の条件と費用は何か。
+  purpose: 契約終了後の回収額と追加負担を把握する。
   request: 契約書と査定書

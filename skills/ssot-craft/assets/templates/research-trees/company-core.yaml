@@ -42,6 +42,7 @@ sections:
     group: 全社の規模と商流
     checked: 未調査
   - code: '2.02'
+    scope: business
     title: 製品・サービスと利用目的
     question: 用途ごとの利用量と構成比はどう推移し、各用途は全体の増減にどれだけ寄与したか。
     purpose: 伸びを支える用途を特定し、既存顧客の利用増と新規導入のどちらが続くかを見極める。
@@ -49,6 +50,7 @@ sections:
     group: 顧客と契約
     checked: 未調査
   - code: '2.03'
+    scope: business
     title: 商流・課金方式
     question: 販売経路ごとに誰が誰に何を提供し、何を単位に請求しているか。
     purpose: 最終顧客の支払額から仲介手数料などを除き、自社の取り分を計算する。
@@ -63,6 +65,7 @@ sections:
     group: 顧客と契約
     checked: 未調査
   - code: '2.05'
+    scope: business
     title: 顧客の継続・離脱
     question: 同じ顧客群のうち翌期も取引が続いた顧客の割合と売上はいくらか。
     purpose: 新規開拓に頼らず維持できる売上を見積もる。
@@ -70,6 +73,7 @@ sections:
     group: 顧客と契約
     checked: 未調査
   - code: '2.06'
+    scope: business
     title: 販売量・利用量
     question: 提供した数量から無償分や取消分を除くと、請求対象はいくつか。
     purpose: 無償提供や返品を除き、売上の計算に使う数量を確定する。
@@ -77,6 +81,7 @@ sections:
     group: 売上と採算
     checked: 未調査
   - code: '2.07'
+    scope: business
     title: 実現販売単価
     question: 値引きや割戻しを反映した販売単価は顧客や商品ごとにいくらか。
     purpose: 単価の変化と販売量の変化が売上に与えた影響を分ける。
@@ -84,6 +89,7 @@ sections:
     group: 売上と採算
     checked: 未調査
   - code: '2.08'
+    scope: business
     title: 仕入条件・単位原価
     question: 仕入先ごとの単価と販売単位当たりの原価はいくらか。
     purpose: 仕入価格が上昇した場合に粗利を維持できる販売価格を求める。
@@ -105,6 +111,7 @@ sections:
     group: 売上と採算
     checked: 未調査
   - code: '2.11'
+    scope: business
     title: 固定費・変動費
     question: 事業ごとに販売量に連動する費用と販売がなくても発生する費用はいくらか。
     purpose: 販売量が減ったときに各事業が赤字に転じる水準を求める。
@@ -112,6 +119,7 @@ sections:
     group: 売上と採算
     checked: 未調査
   - code: '2.12'
+    scope: business
     title: 契約期間・更新条項
     question: 主要な販売契約と仕入契約で更新、価格改定、中途解約の条件は何か。
     purpose: 原価上昇を販売価格に転嫁できるまでの期間と解約費用を見積もる。
@@ -123,6 +131,7 @@ sections:
     purpose: 利用者の便益と予算を決める人の評価基準が一致するかを把握する。
     request: 導入前後の作業記録、契約書、顧客の選定記録
     code: '2.13'
+    scope: business
     group: 顧客と契約
     checked: 未調査
   - title: 既存顧客と新規顧客の増減
@@ -130,6 +139,7 @@ sections:
     purpose: 取引先の増加と、同じ顧客の利用量や価格の変化を区別する。
     request: 顧客ID別月次請求明細、初回・最終利用月、値引き実績
     code: '2.14'
+    scope: business
     group: 顧客と契約
     checked: 未調査
   - title: 顧客獲得費と回収期間
@@ -137,12 +147,14 @@ sections:
     purpose: 新規顧客から得た粗利で獲得費を回収するまでの月数を確認する。
     request: 経路別営業費用、契約月別の顧客粗利、解約履歴
     code: '2.15'
+    scope: business
     group: 顧客と契約
     checked: 未調査
 - code: '3'
   title: 市場・外部環境
   branches:
   - code: '3.01'
+    scope: business
     title: 市場規模・取引量
     question: 対象地域と商品範囲をそろえた市場の取引額と取引量はどう推移したか。
     purpose: 市場の成長を数量と単価に分け、自社の売上推移と比較する。
@@ -154,6 +166,7 @@ sections:
     purpose: 市場の数量増を利用者数と利用頻度に分け、自社の成長と比較する。
     request: 用途別業界統計、母集団と調査票、過年度の集計定義
     code: '3.02'
+    scope: business
     group: 市場の規模と変化
     checked: 未調査
   - title: 代替手段と併用
@@ -161,6 +174,7 @@ sections:
     purpose: 代替手段の導入数と、実際に失われた利用量を区別する。
     request: 導入先の移行記録、経路別の利用実績、障害時の利用履歴
     code: '3.03'
+    scope: business
     group: 代替手段と規制
     checked: 未調査
   - title: 需要の変動と外部要因
@@ -168,9 +182,11 @@ sections:
     purpose: 一時的な需要集中と複数年続く変化を分ける。
     request: 月別業界統計、制度の施行日、業種別実績
     code: '3.04'
+    scope: business
     group: 市場の規模と変化
     checked: 未調査
   - code: '3.05'
+    scope: business
     title: 規制・許認可
     question: 事業ごとに必要な許認可の名義、期限、変更手続きは何か。
     purpose: 許認可の更新期限と、提供できる業務の範囲を確認する。
@@ -181,6 +197,7 @@ sections:
   title: 競争環境
   branches:
   - code: '4.01'
+    scope: business
     title: 企業別市場シェア
     question: 同じ期間と市場範囲で計算した各社の販売額や数量の割合はどう変化したか。
     purpose: 自社の成長のうち、市場拡大とシェア変化による分を分ける。
@@ -188,6 +205,7 @@ sections:
     group: 競合とシェア
     checked: 未調査
   - code: '4.02'
+    scope: business
     title: 国内競合の業績・財務
     question: 国内競合の同種事業の利益率と投下資本はどの程度か。
     purpose: 事業構成の違いを除いて収益性と資本効率を比較する。
@@ -195,6 +213,7 @@ sections:
     group: 競合とシェア
     checked: 未調査
   - code: '4.03'
+    scope: business
     title: 海外競合の事業実績
     question: 海外競合の対象地域での販売額と事業利益はいくらか。
     purpose: 対象市場での競争力を地域別の採算と事業規模から比較する。
@@ -206,6 +225,7 @@ sections:
     purpose: 公開単価だけでは分からない実質負担と品質の差を確認する。
     request: 同一仕様の相見積書、品質保証契約、実測記録
     code: '4.04'
+    scope: business
     group: 選定・継続・切替
     checked: 未調査
   - title: 受注・失注・選外の理由
@@ -213,6 +233,7 @@ sections:
     purpose: 顧客が自社を認識していない場合と比較で選ばれなかった場合を分ける。
     request: 見込み先一覧、失注記録、非顧客と離反先の聞き取り
     code: '4.05'
+    scope: business
     group: 選定・継続・切替
     checked: 未調査
   - title: 値上げと契約継続
@@ -220,6 +241,7 @@ sections:
     purpose: 顧客構成による平均単価の変化と、同じ契約で実現した値上げを区別する。
     request: 改定通知、改定対象外の比較群、改定前後の請求明細
     code: '4.06'
+    scope: business
     group: 選定・継続・切替
     checked: 未調査
   - title: 乗り換えと複数社の併用
@@ -227,6 +249,7 @@ sections:
     purpose: 契約が残っていても発注量だけが他社に移るケースを捉える。
     request: 切替時の作業記録、並行利用先の発注台帳、移行費用
     code: '4.07'
+    scope: business
     group: 選定・継続・切替
     checked: 未調査
   - title: 参入条件と新規参入の実績
@@ -234,9 +257,11 @@ sections:
     purpose: 既存企業の説明と、実際に参入した企業の負担を比較する。
     request: 許認可一覧、接続契約、初期投資額と初回販売記録
     code: '4.08'
+    scope: business
     group: 選定・継続・切替
     checked: 未調査
   - code: '4.09'
+    scope: business
     title: 上場競合の株式評価
     question: 同じ基準日における競合の株価、株式数、純有利子負債はいくらか。
     purpose: 時点と株式数の定義をそろえて、同業の市場評価の差を調べる。
@@ -309,6 +334,7 @@ sections:
     group: 人材と生産性
     checked: 未調査
   - code: '6.03'
+    scope: business
     title: 拠点・主要設備
     question: 各拠点の主要設備は誰が所有し、いつ更新を迎えるか。
     purpose: 事業の継続に必要な賃料と更新投資額を見積もる。
@@ -316,6 +342,7 @@ sections:
     group: 供給能力と調達
     checked: 未調査
   - code: '6.04'
+    scope: business
     title: 稼働率・供給停止
     question: 供給能力に対する実際の稼働率と、停止の頻度や復旧時間はどの程度か。
     purpose: 追加投資なしで受けられる注文量と停止時の売上への影響を見積もる。
@@ -323,6 +350,7 @@ sections:
     group: 供給能力と調達
     checked: 未調査
   - code: '6.05'
+    scope: business
     title: 知的財産・利用権
     question: 事業に必要な権利は誰が保有し、支配権変更時にどの利用条件が変わるか。
     purpose: 権利の失効や契約更新がサービスの提供に及ぼす範囲を特定する。
@@ -334,6 +362,7 @@ sections:
     purpose: 主要な供給元が停止したときに代替できない数量を特定する。
     request: 発注実績、最低保証契約、切替試験と代替見積書
     code: '6.06'
+    scope: business
     group: 供給能力と調達
     checked: 未調査
   - title: 人員・設備当たりの生産性
@@ -341,6 +370,7 @@ sections:
     purpose: 処理量が増えた際の追加人員と費用の変化を比較する。
     request: 稼働記録、処理実績、外注請求書、要員計画
     code: '6.07'
+    scope: business
     group: 人材と生産性
     checked: 未調査
   - title: 研究開発と製品更新
@@ -348,6 +378,7 @@ sections:
     purpose: 会計上の費用と実際の開発支出を区別し、提供を開始した機能と対応させる。
     request: 開発台帳、資産計上明細、公開履歴、利用ログ
     code: '6.08'
+    scope: business
     group: 技術と開発
     checked: 未調査
 - code: '7'
