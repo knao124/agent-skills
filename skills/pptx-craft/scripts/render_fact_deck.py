@@ -40,6 +40,7 @@ COVERAGE_SYMBOL: dict[str, tuple[str, str]] = {
     "確認済": ("●", prim.BLUE),
     "一部確認": ("◐", prim.AMBER),
     "未確認": ("○", prim.RED),
+    "未調査": ("◇", prim.TEXT_MUTED),
 }
 VALID_COVERAGES = set(COVERAGE_SYMBOL.keys())
 VALID_STATUSES = {"事実", "未検証", "疑問"}
@@ -626,6 +627,7 @@ def build_navigation_slide(
             ("● ", 8.6, True, prim.BLUE), ("確認済　", 8.2, False, prim.TEXT_MAIN),
             ("◐ ", 8.6, True, prim.AMBER), ("一部確認　", 8.2, False, prim.TEXT_MAIN),
             ("○ ", 8.6, True, prim.RED), ("未確認", 8.2, False, prim.TEXT_MAIN),
+            ("　◇ 未調査", 8.2, True, prim.TEXT_MUTED),
             ("　　収録区分：", 8.2, True, prim.TEXT_MUTED),
             ("■ ", 8.2, True, prim.BLUE), ("事実　", 8.2, False, prim.TEXT_MAIN),
             ("■ ", 8.2, True, prim.AMBER), ("未検証　", 8.2, False, prim.TEXT_MAIN),
@@ -704,7 +706,14 @@ def build_navigation_slide(
         cy = y1_centers[idx]
         acode, atitle = a["code"], a["title"]
         cov_cnt = collections.Counter(b["coverage"] for b in a["branches"])
-        n_full, n_part, n_none = cov_cnt["確認済"], cov_cnt["一部確認"], cov_cnt["未確認"]
+        counts = [(sym + str(cov_cnt[key]), color) for key, (sym, color)
+                  in COVERAGE_SYMBOL.items() if cov_cnt[key]]
+        summary = " ".join(label for label, _ in counts)
+        size = prim.fit_pt(summary, 0.64, 7.4, bold=True, min_pt=6.0)
+        if prim.measure_text_in(summary, size, bold=True) > 0.64:
+            # The selected branch still shows its exact status in the middle column.
+            counts = [(str(len(a["branches"])) + "分類", prim.TEXT_MUTED)]
+            summary = counts[0][0]
 
         if idx == active_s_idx:
             prim.add_node_box(
@@ -718,16 +727,9 @@ def build_navigation_slide(
                 [{"runs": [(f"{acode} ", max(t_pt - 0.6, 8.0), True, prim.BLUE_CODE_ON_DARK), (disp_t, t_pt, True, prim.WHITE)], "align": PP_ALIGN.LEFT}],
                 margin_lr=0.10, word_wrap=False,
             )
-            sum_parts = []
-            if n_full:
-                sum_parts.append(f"●{n_full}")
-            if n_part:
-                sum_parts.append(f"◐{n_part}")
-            if n_none:
-                sum_parts.append(f"○{n_none}")
             prim.add_textbox(
                 slide, X1 + W1 - 0.76, cy - h1_act / 2.0, 0.76, h1_act,
-                [{"runs": [(" ".join(sum_parts), 7.4, True, prim.BLUE_CODE_ON_DARK)], "align": PP_ALIGN.RIGHT}],
+                [{"runs": [(summary, size, True, prim.BLUE_CODE_ON_DARK)], "align": PP_ALIGN.RIGHT}],
                 margin_lr=0.08, word_wrap=False,
             )
         else:
@@ -739,16 +741,10 @@ def build_navigation_slide(
                 margin_lr=0.10, word_wrap=False,
             )
             s_runs: list[tuple[str, float, bool, str]] = []
-            if n_full:
-                s_runs.append((f"●{n_full}", 7.4, True, prim.BLUE))
-            if n_part:
+            for label, color in counts:
                 if s_runs:
-                    s_runs.append((" ", 7.0, False, prim.TEXT_FAINT))
-                s_runs.append((f"◐{n_part}", 7.4, False, prim.AMBER))
-            if n_none:
-                if s_runs:
-                    s_runs.append((" ", 7.0, False, prim.TEXT_FAINT))
-                s_runs.append((f"○{n_none}", 7.4, True, prim.RED))
+                    s_runs.append((" ", size, False, prim.TEXT_FAINT))
+                s_runs.append((label, size, True, color))
             prim.add_textbox(
                 slide, X1 + W1 - 0.76, cy - h1_inact / 2.0, 0.76, h1_inact,
                 [{"runs": s_runs, "align": PP_ALIGN.RIGHT}],

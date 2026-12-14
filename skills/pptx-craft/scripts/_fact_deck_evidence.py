@@ -1187,7 +1187,7 @@ def render_question_body(
     """
     Render open-question slide.
     - When questions is empty: omits 補足問い completely and lays out 確認の目的 (full-width top)
-      above 調査済み (left) and 必要資料 (right).
+      above 調査状況 (left) and 必要資料 (right).
     - When questions is non-empty: adds full-width 補足問い tier at bottom cleanly.
     """
     avail_h = BODY_BOTTOM - body_top
@@ -1234,7 +1234,7 @@ def render_question_body(
             request_txt,
         )
     else:
-        # 3-Tier Clean Layout: 確認の目的 -> 調査済み | 必要資料 -> 補足問い
+        # 3-Tier Clean Layout: 確認の目的 -> 調査状況 | 必要資料 -> 補足問い
         tier_gap = 0.24
         usable_h = avail_h - 2.0 * tier_gap
         joined_q = "\n".join(f"{i}. {q}" for i, q in enumerate(questions, start=1))
@@ -1268,7 +1268,7 @@ def render_question_body(
 
     md_lines = [
         f"- 確認の目的: {purpose_txt}",
-        f"- 調査済み: {checked_txt}",
+        f"- 調査状況: {checked_txt}",
         f"- 必要資料: {request_txt}",
     ]
     if questions:
@@ -1328,8 +1328,8 @@ def _draw_checked_and_request_row(
     cov_line: str,
     request_txt: str,
 ) -> None:
-    # Left: 調査済み
-    prim.add_section_header(slide, prim.X_LEFT, y, col_w, "調査済み", rule_color=prim.NAVY)
+    # Left: 調査状況
+    prim.add_section_header(slide, prim.X_LEFT, y, col_w, "調査状況", rule_color=prim.NAVY)
     content_y = y + 0.36
     content_h = max(total_h - 0.36, 0.72)
 

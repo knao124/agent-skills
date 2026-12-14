@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from evidence_scope import coverage
 from render_views import WEAK_SOURCE_RE, check_atomic, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,9 +48,23 @@ def unique(rows, key):
     return result
 
 
-def init(project, template, title, as_of):
+def init(project, template, title, as_of, models=()):
     date.fromisoformat(as_of)
     doc = load_yaml(template)
+    if models:
+        require(template.resolve() == (TEMPLATES / "company-core.yaml").resolve(),
+                "--model は company-core.yaml と組み合わせる")
+        require(len(set(models)) == len(models), "事業モデルの重複")
+        by_code = {b["code"]: b for s in doc["sections"] for b in s["branches"]}
+        for name in models:
+            require(name in ("sms", "lease", "projects"), "事業モデルが不正")
+            model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
+            for i, check in enumerate(model["checks"], 1):
+                branch = by_code[check["base"]]
+                branch.setdefault("checks", []).append(dict(
+                    id=f"{name}-{i}", label=model["title"] + " " + check["path"],
+                    question=check["question"], request=check["request"],
+                    purpose=branch["purpose"], checked="未調査", refs=[]))
     folder = project / "ssot"
     folder.mkdir(parents=True, exist_ok=True)
     facts = {
@@ -698,9 +713,18 @@ def compile_register(tree, doc, project):
             reviewed = isinstance(b.get("review_note"), str) and bool(
                 b["review_note"].strip()
             )
+            results = []
             for check in b.get("checks", []):
                 fields(check, "id", "label", "question", "purpose", "request")
                 refs = check.get("refs", [])
+                require(isinstance(refs, list) and all(isinstance(k, str) for k in refs),
+                        "refs は直接回答のIDの配列で指定")
+                if check.get("exclude_reason"):
+                    require(not refs and isinstance(check["exclude_reason"], str)
+                            and check["exclude_reason"].strip(), "対象外の理由と参照を確認")
+                    results.append(dict(id=check["id"], question=check["question"],
+                                        status="対象外", reason=check["exclude_reason"]))
+                    continue
                 require(
                     all(k in active and owners[k] == code for k in refs),
                     "確認項目の根拠が分類外",
@@ -708,7 +732,11 @@ def compile_register(tree, doc, project):
                 if refs and all(
                     rows[k]["epistemic"] in ("fact", "calculation") for k in refs
                 ):
+                    results.append(dict(id=check["id"], question=check["question"],
+                                        status="確認済", refs=refs))
                     continue
+                state = "未調査" if check.get("checked") == "未調査" and not refs else "未確認"
+                results.append(dict(id=check["id"], question=check["question"], status=state))
                 key = "GAP-" + code + "-" + check["id"]
                 require(key not in source_map, "確認項目のIDが重複")
                 items.append(
@@ -724,7 +752,9 @@ def compile_register(tree, doc, project):
                     )
                 )
                 source_map[key] = []
-            confirmed = any(it["status"] == "事実" for it in items)
+            effective = [r["status"] for r in results if r["status"] != "対象外"]
+            require(not results or effective, f"{code}: 全問が対象外なら分類に exclude_reason を設定")
+            confirmed = "確認済" in effective if results else any(it["status"] == "事実" for it in items)
             branch_question = b.get("question", "").strip()
             has_question = any(
                 it["status"] == "疑問"
@@ -758,15 +788,19 @@ def compile_register(tree, doc, project):
             for item in items:
                 if item["status"] == "疑問":
                     fields(item, "purpose", "request", "checked")
+            if confirmed:
+                state = "確認済" if complete else "一部確認"
+            elif results:
+                state = coverage(effective)
+            else:
+                state = "未調査" if all(it["status"] == "疑問" and it["checked"] == "未調査"
+                                      for it in items) else "未確認"
             out.append(
                 {
                     "code": code,
                     "title": b["title"],
-                    "coverage": "確認済"
-                    if complete
-                    else "一部確認"
-                    if confirmed
-                    else "未確認",
+                    **({"checks": results} if results else {}),
+                    "coverage": state,
                     "items": items,
                     "related": related,
                 }
@@ -812,6 +846,9 @@ def publish(project, register, mapping, omitted):
         for b in s["branches"]:
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
+            for answer in b.get("checks", []):
+                detail = answer.get("reason") or "、".join(answer.get("refs", []))
+                lines.append(f'- {answer["status"]}　{answer["question"]}　{detail}')
             if b.get("related"):
                 lines.append("関連する本文ID　" + "、".join(b["related"]))
             for j, it in enumerate(items, 1):
@@ -831,7 +868,7 @@ def publish(project, register, mapping, omitted):
                     lines.append(f"  - {label}　{value}{visual['unit']}")
                 for name, key in [
                     ("確認の目的", "purpose"),
-                    ("調査済み", "checked"),
+                    ("調査状況", "checked"),
                     ("確認資料", "request"),
                     ("出典", "source"),
                     ("該当箇所", "locator"),
@@ -863,11 +900,14 @@ if __name__ == "__main__":
     parser.add_argument("--init", type=Path)
     parser.add_argument("--title")
     parser.add_argument("--as-of")
+    parser.add_argument("--model", action="append", choices=("sms", "lease", "projects"), default=[])
     args = parser.parse_args()
+    if args.model and not args.init:
+        parser.error("--model は初期化時のみ指定可能")
     p = args.project
     if args.init:
         require(args.title and args.as_of, "--title と --as-of が必要")
-        init(p, args.init, args.title, args.as_of)
+        init(p, args.init, args.title, args.as_of, args.model)
     publish(
         p,
         *compile_register(

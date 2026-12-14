@@ -71,3 +71,16 @@ python3 scripts/research_register.py /tmp/company-study
 ```sh
 python3 ../pptx-craft/scripts/render_fact_deck.py --input /tmp/company-study/views/register.json --out /tmp/company-study/views/facts
 ```
+
+## 共通の目次に複数の事業を重ねる
+
+会社ごとに事業数が違う場合は [共通9分野](../assets/templates/research-trees/company-core.yaml) を使う。既存の企業分析例も引き続き使える。下の例はスキル直下で実行する。
+
+```sh
+python3 scripts/research_register.py /tmp/example-company --init assets/templates/research-trees/company-core.yaml --title 架空会社 --as-of 2026-01-01 --model sms --model lease
+```
+
+1. 共通の枝は比較の軸にする。適用条件を確認し、該当しない枝には exclude_reason を書く。非開示は対象外にしない。
+2. 課金方法と費用の発生単位から [従量課金](../assets/templates/business-models/sms.yaml)、[設備賃貸](../assets/templates/business-models/lease.yaml)、[受託開発](../assets/templates/business-models/projects.yaml) を選ぶ。複数あれば --model を繰り返す。提供、課金、請求、入金を分ける。顧客別と用途別で同じ数量を二度足さない。事業別の合計と連結の差は調整項目で照合する。
+3. 特定の契約、係争、買収などが複数分野にまたがる場合、案件の research_tree.yaml と facts.yaml の domains に当該事象の分野を追加する。会社固有の相手先や金額は案件にだけ記録する。主分類と related で同じ事実を共有する。
+4. 分類ごとの question と checks を読み、調査対象に合わせて絞る。根拠を得たら checked の「未調査」を調べた範囲に置き換え、直接の答えだけを refs に指定する。数値を引用する際の留保は事実に付ける。確認済みはあくまで指定した問いの範囲に限る。

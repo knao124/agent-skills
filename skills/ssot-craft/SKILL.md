@@ -12,6 +12,8 @@ license: MIT
 
 ## 事実調査とロジックツリー
 
+複数事業を持つ会社では[共通9分野と事業モデルの組み合わせ](references/research-design.md#共通の目次に複数の事業を重ねる)を使える。確認したい問いを checks に置き、参考情報だけで回答済みにしない。
+
 調査設計、調査漏れの点検、事実と疑問を並べる資料には、[調査設計](references/research-design.md) と [網羅性の判定](references/coverage.md) を使う。初めに調査範囲を定義し、[企業分析](assets/templates/research-trees/company-analysis.yaml) または [汎用例](assets/templates/research-trees/general.yaml) を案件に合わせる。空の分類も確認の目的と必要資料を添えて残す。
 
 この場合のPhase 1は `scripts/research_register.py` で事実台帳から確認用の目次と本文を作る。確認だけの段階では仮説、口頭試問、説明資料は不要。スライドは `pptx-craft` の事実確認用手順に引き渡す。

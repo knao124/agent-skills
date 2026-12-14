@@ -173,6 +173,19 @@ class TestRegister(unittest.TestCase):
     def build(self):
         return compile_register(self.t, self.d, self.p)
 
+    def test_combined_models(self):
+        template = TEMPLATES / "company-core.yaml"
+        init(self.p, template, "架空会社", "2026-01-01", ["sms", "lease", "projects"])
+        tree = load_yaml(self.p / "ssot/research_tree.yaml")
+        data = load_yaml(self.p / "ssot/facts.yaml")
+        reg, _, _ = compile_register(tree, data, self.p)
+        branches = [b for s in reg["sections"] for b in s["branches"]]
+        self.assertEqual(len(reg["sections"]), 9)
+        self.assertEqual({b["coverage"] for b in branches}, {"未調査"})
+        self.assertEqual(sum(len(b["checks"]) for b in branches if "checks" in b), 22)
+        with self.assertRaises(ValueError):
+            init(self.p, template, "架空会社", "2026-01-01", ["sms", "sms"])
+
     def test_scope(self):
         reg, m, _ = self.build()
         self.assertEqual(set(m), {"F1", "F2", "F3", "C1", "U1", "Q1"})
@@ -230,6 +243,23 @@ class TestRegister(unittest.TestCase):
         self.assertIn("GAP-1.01-scope", self.build()[1])
         branch["checks"][0]["refs"] = ["F1"]
         self.assertNotIn("GAP-1.01-scope", self.build()[1])
+
+    def test_unrelated_evidence(self):
+        b = self.t["sections"][0]["branches"][0]
+        check = dict(id="speed", label="出荷時間", question="何時間か。", purpose="遅延を測る。", request="出荷記録")
+        b["checks"] = [check]
+        def state():
+            return self.build()[0]["sections"][0]["branches"][0]["coverage"]
+        self.assertEqual(state(), "未確認")
+        check["checked"] = "未調査"
+        self.assertEqual(state(), "未調査")
+        b["checks"].append(dict(check, id="area", label="範囲", question="どの倉庫か。", refs=["F1"]))
+        self.assertEqual(state(), "一部確認")
+        check["exclude_reason"] = "時間計測は調査対象外"
+        self.assertEqual(state(), "確認済")
+        check["refs"] = ["F1"]
+        with self.assertRaises(ValueError):
+            self.build()
 
     def test_financial(self):
         financial(self.t, self.d)
