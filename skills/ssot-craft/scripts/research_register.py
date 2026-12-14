@@ -335,6 +335,9 @@ def answer_status(item, rows, active, owners, code, explicit=False):
             owners[k] == code for k in refs), f"{code} の直接根拠が分類外")
     evidence = bool(refs) and all(rows[k]["epistemic"] in ("fact", "calculation") for k in refs)
     incomplete = item.get("conflict") or item.get("missing")
+    if refs:
+        fields(item, "checked")
+        require(item["checked"].strip() != "未調査", f"{code} の直接根拠に調査記録が必要")
     if not explicit and "answer" not in item:
         if evidence:
             return "一部確認" if incomplete else "確認済"
@@ -669,7 +672,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             continue
         code = owners[key]
         status = STATUS[r["epistemic"]]
-        note = r.get("note", r.get("detail", ""))
+        note = "　".join(dict.fromkeys(t.strip() for t in (r.get("note", ""), r.get("detail", "")) if t.strip()))
         extra = {}
         if status == "事実" and "number" in r:
             extra.update(number=r["number"], unit=r["unit"])
@@ -868,8 +871,14 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             )
             results = []
             checks = b.get("checks", [])
-            separate = not b.get("group_only") and any(
-                c["id"].rsplit("-", 1)[0] in MODELS for c in checks)
+            if b.get("group_only"):
+                require(not {"answer", "refs", "checked", "missing", "conflict"}.intersection(b),
+                        f"{code}: 見出しに回答を記載できません。配下の問いへ移してください")
+            separate = not b.get("group_only") and (
+                any(key in b for key in ("answer", "refs", "missing", "conflict"))
+                or str(b.get("checked", "")).strip() == "未調査"
+                or any(c["id"].rsplit("-", 1)[0] in MODELS for c in checks)
+            )
             core = answer_status(b, rows, active, owners, code) if separate else None
             core_ok = core == "確認済"
             seen_refs = set(b.get("refs", [])) if separate else set()
@@ -931,7 +940,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 (not separate or core_ok) and reviewed and confirmed and all(it["status"] == "事実" for it in items)
             )
             if (
-                not complete and not core_ok and not b.get("group_only")
+                not complete and not (core_ok and reviewed) and not b.get("group_only")
                 and not has_question
                 and (branch_question or not reviewed or not items)
             ):
@@ -957,7 +966,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             if b.get("group_only") or separate:
                 require(effective, "見出しには問いが必要")
                 state = coverage(effective)
-                if state == "確認済" and any(i["status"] == "疑問" for i in items):
+                if state == "確認済" and any(i["status"] != "事実" for i in items):
                     state = "一部確認"
             elif confirmed:
                 state = "確認済" if complete else "一部確認"
@@ -966,10 +975,14 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             else:
                 state = "未調査" if all(it["status"] == "疑問" and it["checked"] == "未調査"
                                       for it in items) else "未確認"
+            if state == "確認済" and not reviewed:
+                state = "一部確認"
             out.append(
                 {
                     "code": code,
                     "title": b["title"],
+                    **({"response": {"status": core, "checked": checked_note(b)}}
+                       if separate else {}),
                     **({"applicability": b["applicability"]} if b.get("applicability") else {}),
                     **({"checks": results} if results else {}),
                     "coverage": state,
@@ -1040,6 +1053,8 @@ def publish(project, register, mapping, omitted):
         for b in s["branches"]:
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
+            if b.get("response"):
+                lines.append(f'主な問い　{b["response"]["status"]}　{b["response"]["checked"]}')
             if b.get("applicability"):
                 lines.append("適用条件　" + b["applicability"])
             for answer in b.get("checks", []):

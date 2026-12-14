@@ -309,6 +309,37 @@ branches:
             ["確認済", "一部確認"],
         )
 
+    def test_branch_conflict_survives_review(self):
+        b = self.t["sections"][0]["branches"][0]
+        b.update(answer="一部確認", checked="原表", conflict="元帳と不一致", missing="確定値", refs=["F1"])
+        reg, mapping, _ = self.build()
+        result = reg["sections"][0]["branches"][0]
+        self.assertEqual(result["coverage"], "一部確認")
+        self.assertIn("元帳と不一致", result["response"]["checked"])
+        self.assertIn("GAP-1.01", mapping)
+        b["answer"] = "確認済"
+        with self.assertRaises(ValueError):
+            self.build()
+        del b["answer"]
+        b["checked"] = "未調査"
+        with self.assertRaises(ValueError):
+            self.build()
+
+    def test_review_reset_and_unstarted(self):
+        b = self.t["sections"][0]["branches"][0]
+        b["checked"] = "未調査"
+        self.assertEqual(self.build()[0]["sections"][0]["branches"][0]["coverage"], "未調査")
+        b.update(refs=["F1"], checked="原表")
+        b.pop("review_note")
+        reg, mapping, _ = self.build()
+        self.assertIn("GAP-1.01", mapping)
+        self.assertEqual(reg["sections"][0]["branches"][0]["coverage"], "一部確認")
+
+    def test_both_limitations(self):
+        for note, expected in [("", "未確定"), ("未確定", "未確定"), ("速報", "速報　未確定")]:
+            self.d["facts"][0].update(note=note, detail="未確定")
+            self.assertEqual(self.build()[0]["sections"][0]["branches"][0]["items"][0]["note"], expected)
+
     def test_gap(self):
         self.d["facts"] = []
         reg, m, _ = self.build()
@@ -354,6 +385,9 @@ branches:
         ]
         self.assertIn("GAP-1.01-scope", self.build()[1])
         branch["checks"][0]["refs"] = ["F1"]
+        with self.assertRaises(ValueError):
+            self.build()
+        branch["checks"][0]["checked"] = "原本を確認"
         self.assertNotIn("GAP-1.01-scope", self.build()[1])
 
     def test_unrelated_evidence(self):
@@ -365,7 +399,7 @@ branches:
         self.assertEqual(state(), "未確認")
         check["checked"] = "未調査"
         self.assertEqual(state(), "未調査")
-        b["checks"].append(dict(check, id="area", label="範囲", question="どの倉庫か。", refs=["F1"]))
+        b["checks"].append(dict(check, id="area", label="範囲", question="どの倉庫か。", checked="倉庫一覧", refs=["F1"]))
         self.assertEqual(state(), "一部確認")
         check["exclude_reason"] = "時間計測は調査対象外"
         self.assertEqual(state(), "確認済")
