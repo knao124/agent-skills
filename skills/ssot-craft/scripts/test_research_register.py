@@ -235,7 +235,7 @@ branches:
         self.assertEqual([m["id"] for m in biz["models"]], ["sms"])
         codes = [b["code"] for d in [co, biz] for s in d["sections"] for b in s["branches"]]
         self.assertEqual(len(codes), len(set(codes)))
-        self.assertEqual(len(codes), 81)
+        self.assertEqual(len(codes), 85)
         self.assertNotIn("2.06", [b["code"] for s in co["sections"] for b in s["branches"]])
         self.assertFalse((self.p / "ssot/facts.yaml").exists())
         self.assertFalse((self.p / "views").exists())
@@ -273,7 +273,7 @@ branches:
         branches = [b for s in reg["sections"] for b in s["branches"]]
         self.assertEqual(len(reg["sections"]), 9)
         self.assertEqual({b["coverage"] for b in branches}, {"未調査"})
-        self.assertEqual(sum(len(b["checks"]) for b in branches if "checks" in b), 22)
+        self.assertEqual(sum(len(b["checks"]) for b in branches if "checks" in b), 24)
         with self.assertRaises(ValueError):
             init(self.p, template, "架空会社", "2026-01-01", ["sms", "sms"])
 

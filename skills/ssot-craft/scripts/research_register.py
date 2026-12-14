@@ -353,7 +353,7 @@ def answer_status(item, rows, active, owners, code, explicit=False):
     return answer
 
 
-def compile_register(tree, doc, project, *, initializing=False):
+def compile_register(tree, doc, project, *, initializing=False, deferred_reasons=None):
     if not initializing:
         validate_plan(project, tree)
     meta = doc["meta"]
@@ -914,6 +914,8 @@ def compile_register(tree, doc, project, *, initializing=False):
                 source_map[key] = []
             for check, result in zip(checks, results):
                 result["label"] = check["label"]
+                if check.get("applicability"):
+                    result["applicability"] = check["applicability"]
             effective = [r["status"] for r in results if r["status"] != "対象外"]
             if separate:
                 effective.append(core)
@@ -968,6 +970,7 @@ def compile_register(tree, doc, project, *, initializing=False):
                 {
                     "code": code,
                     "title": b["title"],
+                    **({"applicability": b["applicability"]} if b.get("applicability") else {}),
                     **({"checks": results} if results else {}),
                     "coverage": state,
                     "items": items,
@@ -980,8 +983,11 @@ def compile_register(tree, doc, project, *, initializing=False):
         sections and {k for refs in source_map.values() for k in refs} == active,
         "調査範囲またはIDの対応を確認",
     )
+    deferred = {key: dict(row) for key, row in tree.get("deferred", {}).items()}
+    for key, reason in (deferred_reasons or {}).items():
+        deferred[key]["reason"] = reason
     serialized = json.dumps(
-        [sections, omitted, tree.get("deferred", {}), meta["project_name"]], ensure_ascii=False
+        [sections, omitted, deferred, meta["project_name"]], ensure_ascii=False
     )
     for k in internal:
         for value in (k, rows[k].get("value", "")):
@@ -995,7 +1001,7 @@ def compile_register(tree, doc, project, *, initializing=False):
             "as_of": str(meta["as_of"]),
             "notice": "社内限り・第三者開示禁止",
             "sections": sections,
-            **({"deferred": tree["deferred"]} if tree.get("deferred") else {}),
+            **({"deferred": deferred} if deferred else {}),
         },
         source_map,
         omitted,
@@ -1020,9 +1026,13 @@ def publish(project, register, mapping, omitted):
         for b in s["branches"]:
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
+            if b.get("applicability"):
+                lines.append("適用条件　" + b["applicability"])
             for answer in b.get("checks", []):
                 detail = answer.get("reason") or "、".join(answer.get("refs", []))
                 lines.append(f'- {answer["status"]}　{answer["label"]}　{answer["question"]}　{detail}')
+                if answer.get("applicability"):
+                    lines.append("  - 適用条件　" + answer["applicability"])
             if b.get("related"):
                 lines.append("関連する本文ID　" + "、".join(b["related"]))
             for j, it in enumerate(items, 1):
@@ -1121,6 +1131,8 @@ if __name__ == "__main__":
     if args.handoff:
         from research_review import handoff
         report = handoff(p, tree, doc, args.previous)
+        if reasons := json.loads(report)["deferred_reasons"]:
+            output = compile_register(tree, doc, p, deferred_reasons=reasons)
     publish(p, *output)
     if args.handoff:
         result_path.write_text(report, encoding="utf-8")
