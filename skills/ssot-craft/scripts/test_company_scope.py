@@ -122,7 +122,15 @@ class CompanyScope(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.result()
         check.pop("missing")
+        self.assertEqual(branch(self.result(), "east.B5")["coverage"], "一部確認")
+        branch(self.tree, "east.B5")["review_note"] = "東部の明細との一致を確認"
         self.assertEqual(branch(self.result(), "east.B5")["coverage"], "確認済")
+        group = branch(self.tree, "east.B5")
+        for field in ("conflict", "missing", "checked", "answer", "refs"):
+            group[field] = "未確認"
+            with self.assertRaisesRegex(ValueError, "配下の問い"):
+                self.result()
+            del group[field]
         self.assertEqual(branch(self.result(), "west.B5")["coverage"], "未調査")
         self.assertEqual(branch(self.result(), "C.C4")["coverage"], "未調査")
         self.assertIn("west/B8", self.result()["deferred"])
@@ -161,6 +169,8 @@ class CompanyScope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reuse_reason"):
             self.result()
         q.update(refs=[], exclude_reason="賃貸取引なし")
+        self.assertEqual(branch(self.result(), "7.10")["coverage"], "一部確認")
+        b["review_note"] = "対象月の明細と照合"
         self.assertEqual(branch(self.result(), "7.10")["coverage"], "確認済")
         b.update(conflict="前期の明細が未解決")
         self.assertEqual(branch(self.result(), "7.10")["coverage"], "一部確認")
