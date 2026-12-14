@@ -48,6 +48,64 @@ def unique(rows, key):
     return result
 
 
+def design(project, template, title, as_of, models=(), event=None):
+    """Export independent scopes, with links but no findings or generated ledger."""
+    date.fromisoformat(as_of)
+    require(template.resolve() == (TEMPLATES / "company-core.yaml").resolve(),
+            "設計には company-core.yaml を指定")
+    require(len(set(models)) == len(models), "事業モデルの重複")
+    core = load_yaml(template)
+    unique(core["sections"], "code")
+    all_rows = unique([b for s in core["sections"] for b in s["branches"]], "code")
+    company, shared, details = [], [], []
+    for s in core["sections"]:
+        for scope, target in (("company", company), ("business", shared)):
+            rows = [b for b in s["branches"] if b.get("scope", "company") == scope]
+            if rows:
+                target.append(dict(s, branches=rows))
+    require(sum(len(s["branches"]) for s in company + shared) == len(all_rows),
+            "共通分類の階層を確認")
+    for name in models:
+        require(name in ("sms", "lease", "projects"), "事業モデルが不正")
+        model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
+        fields(model, "title", "rule")
+        unique(model["checks"], "path")
+        for i, check in enumerate(model["checks"], 1):
+            require(check["base"] in all_rows, "モデルの照合先が不正")
+            check["id"] = f"{name}-{i}"
+        details.append(dict(model, id=name))
+    events = load_yaml(event) if event else {"branches": []}
+    if event:
+        fields(events, "title")
+        require(set(events) <= {"code", "title", "branches"}, "事象は定義のみ指定")
+        require(events["branches"], "固有事象の分類が必要")
+        codes = unique(events["branches"], "code")
+        require(not codes.keys() & all_rows.keys(), "固有事象のコードが共通分類と重複")
+        for b in events["branches"]:
+            fields(b, "title", "group")
+            require(set(b) <= {"code", "title", "group", "question", "purpose", "request",
+                               "cross_checks", "models"}, "設計には事象の定義だけを指定")
+            for key, allowed in (("cross_checks", all_rows), ("models", models)):
+                links = b.get(key, [])
+                require(isinstance(links, list) and all(k in allowed for k in links),
+                        f"{b['code']} の照合先が不正")
+            require(b.get("cross_checks"), "照合先を指定")
+    for item in [*all_rows.values(), *(c for m in details for c in m["checks"]), *events["branches"]]:
+        fields(item, "question", "purpose", "request")
+        require(not any(item.get(k) for k in ("refs", "related", "review_note", "facts", "answers"))
+                and item.get("checked", "未調査") == "未調査", "設計に調査結果を含めない")
+        item.pop("checked", None)
+    folder = project / "design"
+    require(not folder.exists(), "既存設計は上書きしません")
+    folder.mkdir(parents=True)
+    for name, data in (("company", dict(sections=company)),
+                       ("business", dict(sections=shared, models=details)),
+                       ("events", events)):
+        (folder / f"{name}.yaml").write_text(yaml.safe_dump(
+            dict(project=title, as_of=as_of, **data), allow_unicode=True, sort_keys=False,
+            width=160), encoding="utf-8")
+
+
 def init(project, template, title, as_of, models=()):
     date.fromisoformat(as_of)
     doc = load_yaml(template)
@@ -64,7 +122,7 @@ def init(project, template, title, as_of, models=()):
                 branch.setdefault("checks", []).append(dict(
                     id=f"{name}-{i}", label=model["title"] + " " + check["path"],
                     question=check["question"], request=check["request"],
-                    purpose=branch["purpose"], checked="未調査", refs=[]))
+                    purpose=check.get("purpose", branch["purpose"]), checked="未調査", refs=[]))
     folder = project / "ssot"
     folder.mkdir(parents=True, exist_ok=True)
     facts = {
@@ -901,12 +959,21 @@ if __name__ == "__main__":
     parser.add_argument("--title")
     parser.add_argument("--as-of")
     parser.add_argument("--model", action="append", choices=("sms", "lease", "projects"), default=[])
+    parser.add_argument("--event", type=Path, help="固有事象の定義")
+    parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
     args = parser.parse_args()
+    if args.event and not args.design_only:
+        parser.error("--event には --design-only が必要")
+    if args.design_only and not args.init:
+        parser.error("--design-only には --init が必要")
     if args.model and not args.init:
         parser.error("--model は初期化時のみ指定可能")
     p = args.project
     if args.init:
         require(args.title and args.as_of, "--title と --as-of が必要")
+        if args.design_only:
+            design(p, args.init, args.title, args.as_of, args.model, args.event)
+            raise SystemExit(0)
         init(p, args.init, args.title, args.as_of, args.model)
     publish(
         p,
