@@ -173,6 +173,27 @@ class TestRegister(unittest.TestCase):
     def build(self):
         return compile_register(self.t, self.d, self.p)
 
+    def test_calculation_keeps_each_source_and_limitation(self):
+        from research_register import publish
+
+        from datetime import date
+        self.d["facts"][1].update(as_of=date(2024, 6, 30), source="月報", locator="表1", note="暫定値",
+                                   source_url="https://example.org/report")
+        self.d["facts"][2].update(source="月報", locator="表2", detail="返品を除く",
+                                   source_url="https://example.org/report")
+        reg, mapping, omitted = self.build()
+        items = {i["id"]: i for s in reg["sections"] for b in s["branches"] for i in b["items"]}
+        refs = items["C1"]["evidence"]
+        self.assertEqual([r["id"] for r in refs], mapping["C1"])
+        self.assertEqual([r["locator"] for r in refs[1:]], ["表1", "表2"])
+        self.assertEqual(refs[1]["as_of"], "2024-06-30")
+        self.assertEqual(refs[1]["note"], "暫定値")
+        self.assertEqual(refs[2]["detail"], "返品を除く")
+        publish(self.p, reg, mapping, omitted)
+        md = (self.p / "views/coverage.md").read_text()
+        self.assertIn("根拠 F3", md)
+        self.assertNotIn("非掲載テスト値", md)
+
     def test_selection_is_independent_of_ledger(self):
         from copy import deepcopy
 

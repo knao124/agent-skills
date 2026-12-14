@@ -983,6 +983,20 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
         sections and {k for refs in source_map.values() for k in refs} == active,
         "調査範囲またはIDの対応を確認",
     )
+    # Keep each input's source and caveats together, even for a combined chart.
+    for section in sections:
+        for branch in section["branches"]:
+            for item in branch["items"]:
+                keys = source_map[item["id"]]
+                if len(keys) < 2:
+                    continue
+                require(set(keys) <= active, "集約元に掲載対象外の記録があります")
+                item["evidence"] = [
+                    {field: str(rows[k][field]) for field in (
+                        "id", "label", "source", "locator", "source_url", "note", "detail", "as_of"
+                    ) if rows[k].get(field)}
+                    for k in keys
+                ]
     deferred = {key: dict(row) for key, row in tree.get("deferred", {}).items()}
     for key, reason in (deferred_reasons or {}).items():
         deferred[key]["reason"] = reason
@@ -1061,6 +1075,11 @@ def publish(project, register, mapping, omitted):
                 ]:
                     if it.get(key):
                         lines.append("  - " + name + "　" + it[key])
+                for ref in it.get("evidence", []):
+                    lines.append(f'  - 根拠 {ref["id"]}　{ref["label"]}　{ref["as_of"]}')
+                    for field in ("source", "locator", "source_url", "note", "detail"):
+                        if ref.get(field):
+                            lines.append("    - " + ref[field])
     for k, v in omitted.items():
         lines.append(f"- 対象外　{k}　{v}")
     for name, data in [("register", register), ("source_map", mapping)]:
