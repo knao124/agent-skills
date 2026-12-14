@@ -18,6 +18,7 @@ from render_views import WEAK_SOURCE_RE, check_atomic, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "assets/templates/research-trees"
+MODELS = ("sms", "lease", "projects", "manufacturing", "restaurant", "deli")
 STATUS = {
     "fact": "事実",
     "unverified_claim": "未検証",
@@ -57,6 +58,21 @@ def design(project, template, title, as_of, models=(), event=None):
     core = load_yaml(template)
     unique(core["sections"], "code")
     all_rows = unique([b for s in core["sections"] for b in s["branches"]], "code")
+    guide = load_yaml(TEMPLATES / "company-lenses.yaml")
+    lenses = unique(guide["lenses"], "code")
+    assigned = []
+    for code, lens in lenses.items():
+        fields(lens, "title", "question", "boundary")
+        require(code.startswith(("C", "B")), "観点の区分が不正")
+        scope = "company" if code.startswith("C") else "business"
+        require(lens["primary"] and all(
+            k in all_rows and all_rows[k].get("scope", "company") == scope
+            for k in lens["primary"]), f"{code} の主項目の範囲が不正")
+        assigned.extend(lens["primary"])
+        require(set(lens["related"]) <= all_rows.keys() - set(lens["primary"]),
+                f"{code} の関連参照が不正")
+    require(Counter(assigned) == Counter(all_rows.keys()), "観点の主項目に重複または漏れ")
+    owner = {k: code for code, lens in lenses.items() for k in lens["primary"]}
     company, shared, details = [], [], []
     for s in core["sections"]:
         for scope, target in (("company", company), ("business", shared)):
@@ -66,12 +82,14 @@ def design(project, template, title, as_of, models=(), event=None):
     require(sum(len(s["branches"]) for s in company + shared) == len(all_rows),
             "共通分類の階層を確認")
     for name in models:
-        require(name in ("sms", "lease", "projects"), "事業モデルが不正")
+        require(name in MODELS, "事業モデルが不正")
         model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
         fields(model, "title", "rule")
         unique(model["checks"], "path")
         for i, check in enumerate(model["checks"], 1):
             require(check["base"] in all_rows, "モデルの照合先が不正")
+            lens = check.setdefault("lens", owner[check["base"]])
+            require(lens in lenses and lens.startswith("B"), f"{name} の事業観点が不正")
             check["id"] = f"{name}-{i}"
         details.append(dict(model, id=name))
     events = load_yaml(event) if event else {"branches": []}
@@ -95,12 +113,15 @@ def design(project, template, title, as_of, models=(), event=None):
         require(not any(item.get(k) for k in ("refs", "related", "review_note", "facts", "answers"))
                 and item.get("checked", "未調査") == "未調査", "設計に調査結果を含めない")
         item.pop("checked", None)
+    for name, code in (("company", "C"), ("business", "B")):
+        guide[name] = [v for k, v in lenses.items() if k.startswith(code)]
     folder = project / "design"
     require(not folder.exists(), "既存設計は上書きしません")
     folder.mkdir(parents=True)
-    for name, data in (("company", dict(sections=company)),
-                       ("business", dict(sections=shared, models=details)),
-                       ("events", events)):
+    for name, data in (("company", dict(sections=company, lenses=guide["company"])),
+                       ("business", dict(sections=shared, models=details, lenses=guide["business"])),
+                       ("events", dict(events, perspectives=guide["events"],
+                                       transaction=guide["transaction"]))):
         (folder / f"{name}.yaml").write_text(yaml.safe_dump(
             dict(project=title, as_of=as_of, **data), allow_unicode=True, sort_keys=False,
             width=160), encoding="utf-8")
@@ -115,7 +136,7 @@ def init(project, template, title, as_of, models=()):
         require(len(set(models)) == len(models), "事業モデルの重複")
         by_code = {b["code"]: b for s in doc["sections"] for b in s["branches"]}
         for name in models:
-            require(name in ("sms", "lease", "projects"), "事業モデルが不正")
+            require(name in MODELS, "事業モデルが不正")
             model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
             for i, check in enumerate(model["checks"], 1):
                 branch = by_code[check["base"]]
@@ -981,7 +1002,7 @@ if __name__ == "__main__":
     parser.add_argument("--init", type=Path)
     parser.add_argument("--title")
     parser.add_argument("--as-of")
-    parser.add_argument("--model", action="append", choices=("sms", "lease", "projects"), default=[])
+    parser.add_argument("--model", action="append", choices=MODELS, default=[])
     parser.add_argument("--event", type=Path, help="固有事象の定義")
     parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
     parser.add_argument("--snapshot", action="store_true", help="分類前の台帳を記録")
