@@ -1,0 +1,251 @@
+"""Bind selected questions to subjects, independently of the evidence ledger."""
+
+from pathlib import Path
+import re
+
+from render_views import load_yaml
+
+
+def indexed(rows, field):
+    items = {}
+    for row in rows:
+        value = row.get(field)
+        if not isinstance(value, str) or not value.strip() or value in items:
+            raise ValueError(f"{field} が空欄または重複 {value}")
+        items[value] = row
+    return items
+
+
+def subjects(folder):
+    company, business, events, plan = [
+        load_yaml(folder / f"{name}.yaml") for name in ("company", "business", "events", "scope")
+    ]
+    if any(
+        (d["project"], d["as_of"]) != (company["project"], company["as_of"])
+        for d in (business, events, plan)
+    ):
+        raise ValueError("設計の案件名と基準日が不一致")
+    models = indexed(business["models"], "id")
+    all_codes = {
+        b["code"] for d in (company, business) for s in d["sections"] for b in s["branches"]
+    }
+    indexed(events["branches"], "code")
+    for event in events["branches"]:
+        if (
+            not event.get("cross_checks")
+            or not set(event["cross_checks"]) <= all_codes
+            or not set(event.get("models", [])) <= set(models)
+            or type(event.get("transaction", False)) is not bool
+        ):
+            raise ValueError(f"事象の照合先が不正 {event['code']}")
+    units = plan["businesses"]
+    used = {"C", "E"}
+    sections = []
+    omitted = {}
+    selected_codes = {}
+
+    def defer(key, label):
+        decision = plan.get("deferred", {}).get(key)
+        if decision is None:
+            decision = {"status": "判断保留", "reason": "採否の理由が未記録"}
+        if (
+            decision["status"] not in ("判断保留", "対象外", "見送り")
+            or not decision["reason"].strip()
+        ):
+            raise ValueError(f"{key} の適用区分と理由を確認")
+        omitted[key] = dict(label=label, **decision)
+
+    def section(key, title, source, selected, model=None):
+        lenses = indexed(source["lenses"], "code")
+        owners = {}
+        for lens in lenses.values():
+            for k in lens["primary"]:
+                if k in owners:
+                    raise ValueError(f"主項目が重複 {k}")
+                owners[k] = lens["code"]
+        pool = indexed([b for s in source["sections"] for b in s["branches"]], "code")
+        if owners.keys() != pool.keys():
+            raise ValueError("観点と主項目が不一致")
+        pool = {k: dict(b, lens=owners[k]) for k, b in pool.items()}
+        if model:
+            for qid, q in indexed(models[model]["checks"], "id").items():
+                lens = lenses.get(q["lens"])
+                if qid in pool or not lens or q["base"] not in lens["primary"] + lens["related"]:
+                    raise ValueError(f"{qid} の所属または照合先が不正")
+                pool[qid] = dict(q, title=q["path"])
+        if not isinstance(selected, list) or len(set(selected)) != len(selected):
+            raise ValueError(f"{key} の採用IDが重複または不正")
+        selected_codes[key] = set(selected)
+        for candidate, entry in pool.items():
+            if candidate not in selected:
+                defer(key + "/" + candidate, title + " ／ " + entry["title"])
+        for lid, lens in lenses.items():
+            if not any(pool[k]["lens"] == lid for k in selected if k in pool):
+                defer(key + "/" + lid, title + " ／ " + lens["title"] + "（採用なし）")
+        groups = {}
+        for code in selected:
+            if code not in pool:
+                raise ValueError(f"{key} の選択対象外 {code}")
+            q = pool[code]
+            lens = q["lens"]
+            groups.setdefault(lens, []).append(
+                dict(
+                    id=code,
+                    applicability=q.get("applicability", ""),
+                    base=q.get("base", code),
+                    label=title + " ／ " + q["title"],
+                    question=q["question"],
+                    request=q["request"],
+                    purpose=q["purpose"],
+                    refs=[],
+                    checked="未調査",
+                    answer="未調査",
+                )
+            )
+        branches = [
+            dict(
+                code=key + "." + l["code"],
+                title=l["title"],
+                checks=groups[l["code"]],
+                group_only=True,
+            )
+            for l in source["lenses"]
+            if l["code"] in groups
+        ]
+        emitted = [q["id"] for b in branches for q in b["checks"]]
+        if sorted(emitted) != sorted(selected):
+            raise ValueError(f"{key} の採用項目と展開結果が不一致")
+        if not branches:
+            raise ValueError(f"{key} の採用項目を指定")
+        sections.append(dict(code=key, title=title, model=model, branches=branches))
+
+    section("C", "全社", company, plan["company"])
+    for unit in units:
+        key, name, model = unit["id"], unit["title"], unit["model"]
+        if (
+            not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key)
+            or key in used
+            or not name.strip()
+            or model not in models
+        ):
+            raise ValueError(f"事業ID・名称・モデルを確認 {key}")
+        used.add(key)
+        section(key, name, business, unit["include"], model)
+    for mid in models.keys() - {unit["model"] for unit in units}:
+        defer("model/" + mid, models[mid]["title"] + "（対象事業なし）")
+    company_codes = {k for lens in company["lenses"] for k in lens["primary"]}
+    for event in events["branches"]:
+        linked = [
+            u["id"] for u in units if not event.get("models") or u["model"] in event["models"]
+        ]
+        for key in event["cross_checks"]:
+            targets = ["C"] if key in company_codes else linked or ["?"]
+            for target in targets:
+                if key not in selected_codes.get(target, set()):
+                    defer(
+                        event["code"] + "/" + target + "/" + key,
+                        event["title"] + " ／ 未採用の照合先 " + target + " " + key,
+                    )
+    if set(plan.get("deferred", {})) - omitted.keys():
+        raise ValueError("採用済みまたは不明の項目が保留一覧にあります")
+    if events["branches"]:
+        sections.append(
+            dict(
+                code="E",
+                title=events["title"],
+                branches=[
+                    dict(
+                        code="E." + b["code"],
+                        title=b["title"],
+                        group_only=True,
+                        cross_checks=b["cross_checks"],
+                        models=b.get("models", []),
+                        transaction=b.get("transaction", False),
+                        checks=[
+                            dict(
+                                id=b["code"],
+                                label=b["title"],
+                                question=b["question"],
+                                purpose=b["purpose"],
+                                request=b["request"],
+                                refs=[],
+                                checked="未調査",
+                                answer="未調査",
+                            )
+                        ],
+                    )
+                    for b in events["branches"]
+                ],
+            )
+        )
+    return (
+        dict(
+            title=company["project"],
+            as_of=company["as_of"],
+            sections=sections,
+            scoped=True,
+            deferred=omitted,
+        ),
+        company["as_of"],
+    )
+
+
+def signature(tree):
+    out = {"@scope": tree.get("deferred", {})}
+    for s in tree["sections"]:
+        for b in s["branches"]:
+            for q in [b, *b.get("checks", [])]:
+                if q is b and b.get("group_only"):
+                    continue
+                key = b["code"] + "/" + ("@" if q is b else q["id"])
+                if key in out:
+                    raise ValueError(f"設計ID重複 {key}")
+                out[key] = [
+                    s["code"],
+                    s["title"],
+                    b["title"],
+                    q.get("label"),
+                    q.get("question"),
+                    q.get("purpose"),
+                    q.get("request"),
+                    s.get("model"),
+                    q.get("base"),
+                    q.get("applicability"),
+                    b.get("cross_checks"),
+                    b.get("models"),
+                    b.get("transaction"),
+                ]
+    return out
+
+
+def validate_plan(project, tree):
+    path = Path(project) / "ssot" / "questions.yaml"
+    if (
+        not path.exists()
+        and not tree.get("scoped")
+        and not any(b.get("group_only") for s in tree["sections"] for b in s["branches"])
+    ):
+        return
+    if not path.is_file():
+        raise ValueError("採用した問いの一覧がありません")
+    frozen = load_yaml(path)
+    if frozen["source"] not in ("models", "design"):
+        raise ValueError("採用範囲の出所が不正")
+    expected = frozen["questions"]
+    candidates = [signature(tree)]
+    if frozen["source"] == "design":
+        design, as_of = subjects(Path(project) / "design")
+        if design["title"] != tree["title"] or str(as_of) != str(tree.get("as_of")):
+            raise ValueError("設計の案件名または基準日が不一致")
+        candidates.append(signature(design))
+    for actual in candidates:
+        diff = sorted(k for k in set(expected) | set(actual) if expected.get(k) != actual.get(k))
+        if diff:
+            raise ValueError("設計と実査の問いが不一致 " + "、".join(diff))
+    if frozen["source"] == "models":
+        return
+    for s in tree["sections"]:
+        for b in s["branches"]:
+            for obj in (s, b, *b.get("checks", [])):
+                if obj.get("exclude_reason"):
+                    raise ValueError("採用範囲を変更する場合は設計を改訂 " + b["code"])

@@ -48,6 +48,7 @@ checks:
   purpose: 供給停止の範囲を確かめる。
   request: 認定一覧、納期実績
 - base: '3.05'
+  lens: B7
   path: 安全と保証
   question: 製品ごとの安全基準、保証責任、回収費の負担はどう決まるか。
   purpose: 法令上の責任と契約上の分担を分ける。
