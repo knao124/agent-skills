@@ -8,7 +8,7 @@
 python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 ```
 
-指定した出力パス幹に対し、次の4ファイルを生成する。
+指定したファイル名に拡張子を付けて4ファイルを生成する。
 
 - `<stem>.pptx`: PowerPointで編集可能な図形・表・コネクタで構成したスライド一式
 - `<stem>.pdf`: LibreOfficeで変換し、PyMuPDFで内部ジャンプ・出典URLリンク・3階層しおりを付与したPDF
@@ -19,6 +19,29 @@ python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 
 - `--font-dir /path/to/fonts`: 静的なNoto Sans JPのTTFまたはOTFファイルを配置したディレクトリをLibreOfficeと文字幅計測へ渡す。環境変数 `FACT_DECK_FONT_DIR` でも同じディレクトリを指定できる
 - `--skip-pdf`: LibreOfficeによるPDF変換とPyMuPDFによる後処理を省略し、PPTX・Markdown・ページ対応表JSONのみを生成する
+
+## 構成を決める
+
+同じ対象について、業務範囲、実績、裏付け、未解決事項を順にたどれる構成にする。企業分析の例では、倉庫の開設から梱包・配達の分担へ進む。3期のPLと事業別売上高で会社全体の規模を示す。次に出荷量を期間と拠点で分け、集計規程、責任者の説明、照合できていない記録を区別してから、同じ会社・期間の利益の増減を詳しく見る。出荷増と利益の因果関係はこの並びだけでは示せない。
+
+1. 読者が探すものを決める。順序なら時系列、商流や工程なら流れ図、同じ期間の比較なら棒、同じ定義の経年変化なら折れ線、記載の有無なら原典抜粋を使う。図形の種類を埋める目的でデータを足さない。
+2. 一つの比較で読める系列に限って、SSOTで元IDを残して1枚にまとめる。各点と同じ内容だけのページは続けない。単独の算出値には計算と単位を添える。比較の根拠がない数値に架空の棒や基準線を置かない。
+3. 見出しだけで済むページは、根拠の抜粋、比較対象、適用条件を調べ直す。根拠を増やせないときはその限界を明記し、別の問いと混ぜない。出典、日付、IDの繰り返しで紙面を埋めない。
+4. 未検証の説明は発言者に帰属させる。疑問では、回答でどの集計や判断が変わるか、何を確認済みか、どの記録をどう照合すれば解決するかを示す。空の補足欄は設けない。
+
+### 架空の物流会社で再現する
+
+2スキルを隣り合わせに置き、pptx-craft から実行する。PyYAMLも必要。初回は新しいディレクトリを指定する。次回からは生成した台帳と調査ツリーを修正して2行目から実行する。
+
+```sh
+python3 ../ssot-craft/scripts/fact_demo.py /tmp/fact-example
+python3 ../ssot-craft/scripts/research_register.py /tmp/fact-example
+python3 scripts/render_fact_deck.py --input /tmp/fact-example/views/register.json --out /tmp/fact-example/views/book
+python3 scripts/check_fact_pages.py /tmp/fact-example/views/register.json /tmp/fact-example/views/book
+python3 scripts/pptx_lint.py /tmp/fact-example/views/book.pptx --audience internal --pdf /tmp/fact-example/views/book.pdf --allowed-fonts "NotoSansJP,Noto Sans JP"
+```
+
+入力、ページ対応表、スライド、PDF、Markdownの整合と、初見の人に伝わるかを分けて判定する。出力後に担当者以外が全ページを画像で読み、どの事実を何と照合できるか、見出しを隠しても図から関係が分かるか、削除しても失う情報のないページがないかを点検する。資料を直したら元台帳から再生成する。
 
 ## 入力JSONスキーマ
 
@@ -66,6 +89,7 @@ python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 - ルートの `title`、`as_of`、`notice` は文字列であり、空欄を許容する。`title` が空欄のときは `事実整理資料` を用いる
 - `sections` と各 `branches` の `code` は文字列で必須とする
 - `coverage` は `確認済`、`一部確認`、`未確認` のいずれかを指定する
+- `related` に別の分類の本文IDを指定すると、案内の末尾に「参照」と主分類のコードを付けて同じページにリンクする。参照先は複写せず、本文枚数と分類内の位置に加算しない
 - 各枝の `items` には最低1項目を含める。空配列を渡すと検証エラーで停止する
 - `id` は全項目を通じて一意の非空文字列とする
 - `status` は `事実`、`未検証`、`疑問` のいずれかを指定する
@@ -92,20 +116,21 @@ python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 
 ### 疑問スライド
 
-- `status` が `疑問` の項目では、本文エリアを4区画に分けて `確認の目的`、`調査済み`、`必要資料`、`補足問い` を表示する
+- `status` が `疑問` の項目では、確認の目的、調査済みの範囲、必要資料を配置し、補足の問いがある場合だけ追記する
 - `purpose`、`checked`、`request`、`questions` を各区画に配置し、文字量に応じて行配分と文字サイズを自動調整する
 
 ### 事実・未検証スライドとvisual指定
 
 `visual` は既定の `{}` のほか、次の4形式を受け付ける。PLの4枚展開は呼び出し側が4項目に分割して渡す。
 
-- `{}`: 出典・根拠・対象時点・参照リンク・注記をPowerPoint編集可能な2列表で表示する
+- `{}`: 数値には `number`、`unit`、必要に応じて `calculation` を添える。文章なら根拠や適用条件を `note` に書く。出典だけの表は禁止する
+- `timeline` と `flow` は `steps` に2〜5件の `{"label":"時点または担当者","text":"確認した内容"}` を順番に並べる
 - `{"type": "bar", "labels": [...], "values": [数値...], "unit": "単位"}`: 左にゼロ起点の編集可能な棒グラフ、右に出典・根拠パネルを配置する。項目数が7以上またはラベルが長いときは自動で横棒へ切り替える
 - `{"type": "line", "labels": [...], "values": [数値...], "unit": "単位"}`: 左に編集可能な折れ線グラフ、右に出典・根拠パネルを配置する
 - `{"type": "excerpt", "path": "/abs/path/to/image.png"}`: 左に縦横比を保った原資料抜粋画像と原典URLリンク、右に出典・根拠パネルを配置する。`path` には存在する画像ファイルの絶対パスを指定する
 - `{"type": "pl", "page": 1, "years": ["期1", "期2", "期3"], "rows": [[売上高, 売上原価, 粗利, 販管費, 営業利益], ...], "unit": "百万円"}`: 全幅でPL4枚構成の各頁を描画する
   - `rows` は3期分の数値配列を3要素並べた2次元配列とする
-  - `page: 1`: 3期の実額と対売上高比率を1つの編集可能な表で表示する
+  - `page: 1`: 3期の実額と対売上高比率、直近の前年差を1つの編集可能な表で表示する
   - `page: 2`: 第1期から第2期への2期表と、金額差・比率差の符号付き横棒を表示する
   - `page: 3`: 第2期から第3期への2期表と、金額差・比率差の符号付き横棒を表示する。第2頁と第3頁は3期全体のデータから同一の金額尺度・比率差尺度を算出して描画する
   - `page: 4`: 売上高と前年比、売上総利益と粗利率、販売費及び一般管理費と販管費率、営業利益と営業利益率の4面を、ゼロ起点縦棒と上段折れ線で描画する
@@ -163,7 +188,7 @@ python3 scripts/pptx_lint.py /path/stem.pptx --pdf /path/stem.pdf --allowed-font
 
 2. ページ対応表JSONの要素数がPPTXスライド数およびPDFページ数と一致し、全入力項目の `id` が漏れなく1回ずつ収録されていることを確認する。
 3. PDFに3階層しおりが設定され、各分類案内ページの `LINK_GOTO` が該当枝の全本文ページを指していること、およびURLを持つ本文ページに `LINK_URI` が付与されていることを確認する。
-4. PDFをPNG画像へ変換し、分類案内・事実頁・疑問頁・PL4頁・抜粋頁で文字切れ・重なり・はみ出しがないか目視確認する。
+4. PDFの全頁をPNG画像へ変換し、各頁で文字切れ・重なり・はみ出しがないか目視確認する。
 
 ## 注意点
 
@@ -171,4 +196,4 @@ python3 scripts/pptx_lint.py /path/stem.pptx --pdf /path/stem.pdf --allowed-font
 - macOSなどで可変フォント `NotoSansJP[wght].ttf` のみが導入された環境では、LibreOfficeが可変書体を認識せず代替書体へ置き換える場合がある。`fonttools` が導入されていれば一時キャッシュへ静的なRegularとBoldを自動展開して埋め込む。`fonttools` がない環境では静的な `NotoSansJP-Regular.ttf` と `NotoSansJP-Bold.ttf` を配置したディレクトリを `--font-dir` または `FACT_DECK_FONT_DIR` で渡す
 - `visual.type` が `pl` のとき、金額は入力値の単位のまま小数第1位へ四捨五入し、比率は入力原値から算出する。端数処理により表示値の加減と0.1の差が生じる場合は、項目の `note` に明記する
 - 抜粋画像の `path` は絶対パスで存在確認を行うため、相対パスや存在しないファイルを渡すと生成前にエラーで停止する
-- 分類案内スライドの内部リンクは右列の収録項目のみに付与する。これにより、案内ページの `LINK_GOTO` 集合と該当枝の本文ページ集合が1対1で一致する
+- 分類案内スライドの内部リンクは右列の収録項目のみに付与する。自分類の本文と関連参照を合わせた全件について、PPTXとPDFの表示番号、項目名、遷移先を照合する
