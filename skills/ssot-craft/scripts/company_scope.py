@@ -3,7 +3,29 @@
 from pathlib import Path
 import re
 
+import yaml
+
 from render_views import load_yaml
+
+
+class DesignLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        seen = set()
+        for key, _ in node.value:
+            name = self.construct_object(key, deep=deep)
+            if name in seen:
+                raise ValueError(f"設計のキー重複 {name}（{key.start_mark.line + 1}行）")
+            seen.add(name)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_design(path):
+    with path.open(encoding="utf-8") as stream:
+        doc = yaml.load(stream, Loader=DesignLoader)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path} の設計は辞書で指定")
+    return doc
 
 
 def indexed(rows, field):
@@ -18,7 +40,7 @@ def indexed(rows, field):
 
 def subjects(folder):
     company, business, events, plan = [
-        load_yaml(folder / f"{name}.yaml") for name in ("company", "business", "events", "scope")
+        load_design(folder / f"{name}.yaml") for name in ("company", "business", "events", "scope")
     ]
     if any(
         (d["project"], d["as_of"]) != (company["project"], company["as_of"])
@@ -38,11 +60,19 @@ def subjects(folder):
             or type(event.get("transaction", False)) is not bool
         ):
             raise ValueError(f"事象の照合先が不正 {event['code']}")
+    if set(plan) - {"project", "as_of", "company", "businesses", "additions", "deferred"}:
+        raise ValueError("scope.yaml の未定義キーを確認")
     units = plan["businesses"]
+    for unit in units:
+        if set(unit) - {"id", "title", "model", "include"}:
+            raise ValueError("事業の未定義キーを確認。additions は scope.yaml 直下に指定")
     used = {"C", "E"}
     sections = []
     omitted = {}
     selected_codes = {}
+    additions = plan.get("additions", {})
+    if not isinstance(additions, dict):
+        raise ValueError("additions は全社または事業IDごとに指定")
 
     def defer(key, label):
         decision = plan.get("deferred", {}).get(key)
@@ -75,6 +105,20 @@ def subjects(folder):
                 pool[qid] = dict(q, title=q["path"])
         if not isinstance(selected, list) or len(set(selected)) != len(selected):
             raise ValueError(f"{key} の採用IDが重複または不正")
+        # Only the selected subject gains these questions. Preserve the shared catalogue.
+        selected = list(selected)
+        extra = indexed(additions.get(key, []), "id")
+        for qid, q in extra.items():
+            if (
+                qid in pool
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", qid)
+                or q.get("lens") not in lenses
+                or set(q) != {"id", "lens", "title", "question", "purpose", "request"}
+                or not all(isinstance(v, str) and v.strip() for v in q.values())
+            ):
+                raise ValueError(f"{key}/{qid} の追加項目を確認")
+            selected.append(qid)
+            pool[qid] = q
         selected_codes[key] = set(selected)
         for candidate, entry in pool.items():
             if candidate not in selected:
@@ -121,22 +165,24 @@ def subjects(folder):
 
     section("C", "全社", company, plan["company"])
     for unit in units:
-        key, name, model = unit["id"], unit["title"], unit["model"]
+        key, name, model = unit["id"], unit["title"], unit.get("model")
         if (
             not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key)
             or key in used
             or not name.strip()
-            or model not in models
+            or (model is not None and model not in models)
         ):
             raise ValueError(f"事業ID・名称・モデルを確認 {key}")
         used.add(key)
         section(key, name, business, unit["include"], model)
-    for mid in models.keys() - {unit["model"] for unit in units}:
+    if set(additions) - selected_codes.keys():
+        raise ValueError("追加項目に不明な対象があります")
+    for mid in sorted(models.keys() - {unit.get("model") for unit in units}):
         defer("model/" + mid, models[mid]["title"] + "（対象事業なし）")
     company_codes = {k for lens in company["lenses"] for k in lens["primary"]}
     for event in events["branches"]:
         linked = [
-            u["id"] for u in units if not event.get("models") or u["model"] in event["models"]
+            u["id"] for u in units if not event.get("models") or u.get("model") in event["models"]
         ]
         for key in event["cross_checks"]:
             targets = ["C"] if key in company_codes else linked or ["?"]

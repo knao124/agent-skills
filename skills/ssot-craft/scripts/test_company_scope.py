@@ -69,6 +69,7 @@ class CompanyScope(unittest.TestCase):
         self.load()
         branch(self.tree, "2.04")["checks"].pop()
         from research_review import check_review, snapshot
+
         audit = check_review(self.tree, self.doc, {"facts": []}, snapshot(self.doc), {})
         self.assertIn("採用した問いが設計時と異なる", audit["issues"])
         with self.assertRaisesRegex(ValueError, "deli-6"):
@@ -199,3 +200,65 @@ class CompanyScope(unittest.TestCase):
         )
         (folder / "scope.yaml").write_text(yaml.safe_dump(scope))
         self.assertIn("E01/asset/6.04", subjects(folder)[0]["deferred"])
+
+    def test_local_questions(self):
+        from company_scope import subjects
+        from research_register import save_new
+
+        design(*self.args)
+        folder = self.root / "design"
+        q = dict(
+            id="settle",
+            lens="B5",
+            title="精算",
+            question="手数料はいくらか。",
+            purpose="総額と純額を分ける。",
+            request="精算書",
+        )
+        scope = dict(
+            project="架空",
+            as_of="2026-01-01",
+            company=["7.10"],
+            businesses=[
+                dict(id="first", title="決済", include=[]),
+                dict(id="second", title="小売", include=["2.07"]),
+            ],
+            additions={"first": [q]},
+        )
+
+        def read():
+            (folder / "scope.yaml").write_text(yaml.safe_dump(scope))
+            return subjects(folder)
+
+        scope["businesses"][0]["additions"] = [q]
+        with self.assertRaisesRegex(ValueError, "未定義キー"):
+            read()
+        del scope["businesses"][0]["additions"]
+        tree, as_of = read()
+        save_new(self.root, tree, tree["title"], as_of, "design")
+        self.load()
+        self.assertEqual(branch(self.result(), "first.B5")["checks"][0]["id"], "settle")
+        self.assertNotIn("settle", str(branch(self.result(), "second.B5")))
+        for field, value in [("lens", "C6"), ("id", "2.07"), ("refs", ["F1"]), ("purpose", "")]:
+            scope["additions"] = {"first": [dict(q, **{field: value})]}
+            with self.assertRaises(ValueError):
+                read()
+        scope["additions"] = {"typo": [q], "first": [q]}
+        with self.assertRaises(ValueError):
+            read()
+        scope["additions"] = {"first": [dict(q, question="別の問い")]}
+        read()
+        with self.assertRaisesRegex(ValueError, "settle"):
+            self.result()
+
+    def test_duplicate_design_keys(self):
+        from company_scope import load_design
+
+        f = self.root / "scope.yaml"
+        for duplicate in (
+            "additions: {}\nadditions: {}",
+            "additions:\n  pay: [fee]\n  pay: [cash]",
+        ):
+            f.write_text(duplicate)
+            with self.assertRaisesRegex(ValueError, "キー重複"):
+                load_design(f)
