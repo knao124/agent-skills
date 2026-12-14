@@ -1,5 +1,9 @@
 [
   {
+    "query": "非上場の部品メーカーの調査を始めたい。事実と疑問を一つの分類ツリーに並べ、資料を集める前から未確認箇所を把握したい。",
+    "should_trigger": true
+  },
+  {
     "query": "この案件の一次資料からSSOT（facts.yamlとthesis.yaml）を作って、理解用Viewと説明用Viewに分けて整理したい",
     "should_trigger": true
   },

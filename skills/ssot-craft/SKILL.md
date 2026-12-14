@@ -1,6 +1,6 @@
 ---
 name: ssot-craft
-description: Use this skill when structuring complex topics, M&A/investment evaluations, executive proposals, or strategy briefs by separating a comprehensive learning view (View 1) from a concise, decision-driven explanation view (View 2) backed by a two-layer Single Source of Truth (ssot/facts.yaml + ssot/thesis.yaml). Drives automated View rendering and consistency checks (render_views.py), interactive closed-book oral-exam calibration (draft_by_ai -> calibrating -> owned_by_human) to deepen understanding and memorization, and first-principles auditing back to primary sources before handing off to slide creation (such as pptx-craft). Do not use for analyzing past ssot-craft sessions to evolve rules (use ssot-retro instead) or for final PowerPoint layout generation alone (use pptx-craft).
+description: Use this skill when structuring complex topics, M&A/investment evaluations, executive proposals, or strategy briefs by separating a comprehensive learning view (View 1) from a concise, decision-driven explanation view (View 2) backed by a two-layer Single Source of Truth (ssot/facts.yaml + ssot/thesis.yaml). Use for research trees, coverage gaps, and fact-only dossiers. Supports one claim per record, session coverage audits, recalculation from referenced inputs, automated View rendering and consistency checks (render_views.py), interactive closed-book oral-exam calibration (draft_by_ai, calibrating, owned_by_human) to deepen understanding and memorization, and first-principles auditing back to primary sources before handing off to slide creation (such as pptx-craft). Do not use for analyzing past ssot-craft sessions to evolve rules (use ssot-retro instead) or for final PowerPoint layout generation alone (use pptx-craft).
 license: MIT
 ---
 
@@ -9,6 +9,12 @@ license: MIT
 「自分が全体像を把握・学習するための資料（**View①：網羅・足し算**）」と「他人に説明して意思決定を得るための資料（**View②：引き算・自分の言葉で語れる＆暗記**）」を直列にコピペ・圧縮するのではなく、**2 層の正本（SSOT：`facts.yaml` ＋ `thesis.yaml`）から別々の View を自動生成し、口頭試問と第一原理監査を通じて自分の理解・暗記・資料精度を同時に高める**ための汎用スキル。
 
 ---
+
+## 事実調査とロジックツリー
+
+調査設計、調査漏れの点検、事実と疑問を並べる資料には、[調査設計](references/research-design.md) と [網羅性の判定](references/coverage.md) を使う。初めに調査範囲を定義し、[企業分析](assets/templates/research-trees/company-analysis.yaml) または [汎用例](assets/templates/research-trees/general.yaml) を案件に合わせる。空の分類も確認の目的と必要資料を添えて残す。
+
+この場合のPhase 1は `scripts/research_register.py` で事実台帳から確認用の目次と本文を作る。確認だけの段階では仮説、口頭試問、説明資料は不要。スライドは `pptx-craft` の事実確認用手順に引き渡す。
 
 ## なぜこの進め方が必要か
 
@@ -23,7 +29,7 @@ license: MIT
 ```text
 <project-dir>/
 ├── ssot/
-│   ├── facts.yaml          # Fact層：検証済み事実・未検証申告・推論試算・要確認（ID・区分・出典・更新日）
+│   ├── facts.yaml          # Fact層：事実・未検証情報・仮定・計算結果・判断・問い（ID・区分・出典・更新日）
 │   └── thesis.yaml         # Thesis層：聞き手・意思決定・ビート骨格・30秒フック・引き算・成熟状態
 ├── views/                  # すべて render_views.py による自動生成（直接編集しない）
 │   ├── 01_study_guide.md   # View①：理解用（facts.yaml を領域別に網羅展開＋要確認一覧）
@@ -50,9 +56,11 @@ python3 scripts/render_views.py init <project-dir> --title "<案件・テーマ�
 ### Phase 1: 一次資料からの Fact 整備 ＆ View①生成（足し算・ボトムアップ）
 
 1. 一次資料（PDF、Excel、議事録、公式統計、コード・仕様書など）から事実を抽出し、`ssot/facts.yaml` に登録する。
-   - 各 Fact に一意の `id`（例：`F-FIN-01`）、`domain`、`epistemic`（`fact` / `unverified_claim` / `estimate` / `open_question`）、`label`、`value`、`detail`、`source`、`updated_at` を必ず付ける。
-   - **検証済み事実（`fact`）** と **外部申告・未検証（`unverified_claim`）**、**自社推論・試算（`estimate`）**、**棚上げ疑問・未確認論点（`open_question`）** を厳格に分ける。
-   - `pptx-craft` の Phase ①（情報理解フェーズ：理解用 PPTX の 2 層スライド構造）と併用する場合は、任意フィールド `slide_id`（Atomic スライドとの 1:1 対応 ID）と `chart_pattern`（`pptx-craft` の `references/chart-patterns.md` 形式名）を併記しておくと後続の引用・再構成がスムーズになる（非 PPTX 用途では省略可）。
+   - 新規案件は `meta.schema_version: 2` を使う。一つだけ訂正・撤回できる主張ごとにIDを割り当てる。原文に二つの出来事があれば分割し、一つの計算に必要な入力はIDで結ぶ。事実の記述に評価を混ぜない。
+   - 区分は事実 `fact`、未検証情報 `unverified_claim`、仮定 `assumption`、計算結果 `calculation`、判断 `judgment`、問い `open_question` のいずれか。AIの発言を一次資料の代わりに使わない。出典、該当ページ・節、基準日、入力IDと算式、確認方法と判断への影響は[仕様](references/schema-and-views.md)に従う。
+   - 会話から作る場合は最初の発言まで遡り、補足・訂正、参照された別の会話と添付資料を確認する。発言の位置、主張ごとの対応ID、訂正先、対象外の理由、未照合の範囲を残す。重複や旧案を採用中の事実にしない。数値の一致、件数、類似検索だけで網羅済みとしない。
+   - 移行では元台帳を保存し、旧IDから新IDへの対応表を作る。説明に必要な新IDだけを `fact_refs` に割り当て直す。原本がないものとアクセス制限を引き継ぐ。旧形式は読み取り可能で、`estimate` の一括変換は禁止。
+   - 確認用スライドは1レコードにつき固有の `slide_id` を1つ使う。全件指定では台帳と出力のID集合と重複を検査する。制限情報は別冊か末尾に隔離する。説明用の集約は照合後に行う。
 2. 想定聞き手の疑問の流れに沿って `ssot/thesis.yaml` に暫定ビート（目安 4〜8 ビート）を起票する。
    - 初回はすべて `status: draft_by_ai` とし、各ビートに `audience_question`、`core_message`、`speaker_cue`、`fact_refs`、`what_we_cut`、`anticipated_pushback` を仮置きする。
 3. レンダリング＆整合チェックを実行し、View①・View②・View③を生成する。

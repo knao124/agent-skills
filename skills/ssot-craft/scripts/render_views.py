@@ -108,6 +108,115 @@ def build_epistemic_badges(facts_doc: dict[str, Any]) -> dict[str, str]:
     return badges
 
 
+def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]:
+    """Validate a v2 ledger. Formulas are arithmetic only, never executable code."""
+    import ast
+    import math
+    import operator
+    errors = []
+    kinds = {"fact", "unverified_claim", "assumption", "calculation", "judgment", "open_question"}
+    graph = {}
+    token = re.compile(r"\{([A-Za-z0-9_.-]+)\}")
+
+    def fail(fid, reason):
+        errors.append(Issue("S1-14", "FAIL", f"{fid} {reason}"))
+
+    def numeric(x):
+        return type(x) in (float, int) and math.isfinite(x)
+
+    def compute(expr):
+        inputs = {}
+        def bind(m):
+            key = "v" + str(len(inputs))
+            value = records[m[1]]["number"]
+            if not numeric(value):
+                raise ValueError("入力は有限の数値に限る")
+            inputs[key] = value
+            return key
+
+        if len(expr) > 1000 or re.search(r"[^0-9.()+*/\s-]", token.sub("", expr)):
+            raise ValueError("許可されない式")
+        ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+               ast.Div: operator.truediv, ast.Pow: operator.pow}
+        def visit(node):
+            if isinstance(node, ast.Constant) and numeric(node.value):
+                return float(node.value)
+            if isinstance(node, ast.Name):
+                return float(inputs[node.id])
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+                return -visit(node.operand)
+            if not isinstance(node, ast.BinOp) or type(node.op) not in ops:
+                raise ValueError("四則演算と累乗以外は使用不可")
+            result = ops[type(node.op)](visit(node.left), visit(node.right))
+            if not numeric(result):
+                raise ValueError("実数の範囲外")
+            return result
+        return visit(ast.parse(token.sub(bind, expr), mode="eval").body)
+
+    for fid, row in records.items():
+        kind = row.get("epistemic")
+        if kind not in kinds:
+            fail(fid, "区分を6種類から選ぶ")
+        required = ["as_of", "locator", "slide_id"]
+        if kind == "open_question":
+            required += ["verification", "decision_impact"]
+        if kind == "calculation":
+            required += ["formula", "unit"]
+        for key in required:
+            if not str(row.get(key) or "").strip():
+                fail(fid, f"{key} が未記入")
+        try:
+            date.fromisoformat(str(row.get("as_of")))
+        except ValueError:
+            fail(fid, "基準日はYYYY-MM-DDで記載")
+        if kind in ("fact", "unverified_claim") and not (row.get("source_url") or row.get("source_check")):
+            fail(fid, "出典URLか原本の確認状況が必要")
+        if "formula" in row and kind != "calculation":
+            fail(fid, "算式は計算結果に分離する")
+        if "number" in row:
+            try:
+                if not numeric(row["number"]) or not row.get("unit"):
+                    fail(fid, "数値には有限の値と単位が必要")
+            except OverflowError:
+                fail(fid, "数値が範囲外")
+        refs = row.get("input_refs", [])
+        if not isinstance(refs, list) or not all(isinstance(x, str) for x in refs):
+            fail(fid, "input_refs はIDの配列")
+            continue
+        graph[fid] = refs
+        for key in refs:
+            if key not in records:
+                fail(fid, f"入力 {key} が存在しない")
+            elif records[key].get("restricted") and not row.get("restricted"):
+                fail(fid, "制限情報を通常項目から参照できない")
+        if kind == "calculation":
+            expr = str(row.get("formula", ""))
+            if not refs or set(refs) != set(token.findall(expr)) or len(refs) != len(set(refs)):
+                fail(fid, "式に含まれるIDとinput_refsが一致しない")
+                continue
+            try:
+                digits = row.get("precision", 2)
+                if type(digits) is not int or not 0 <= digits <= 12:
+                    raise ValueError("precision は0〜12の整数")
+                result = round(compute(expr), digits)
+                if not numeric(row["number"]) or result != row["number"]:
+                    fail(fid, f"再計算値 {result} と number が不一致")
+            except (SyntaxError, ArithmeticError, ValueError, KeyError, RecursionError) as exc:
+                fail(fid, f"算式を確認できない {exc}")
+    from graphlib import TopologicalSorter, CycleError
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        fail("input_refs", f"循環参照 {exc.args[1]}")
+    for beat in beats if isinstance(beats, list) else []:
+        if not isinstance(beat, dict):
+            continue
+        for key in beat["fact_refs"] if isinstance(beat.get("fact_refs"), list) else []:
+            if isinstance(key, str) and records.get(key, {}).get("restricted"):
+                fail(beat.get("id"), "閲覧制限のある項目は説明用資料で引用できない")
+    return errors
+
+
 def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issue]:
     issues: list[Issue] = []
 
@@ -205,6 +314,8 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                 )
 
     beats = thesis_doc.get("beats")
+    if isinstance(f_meta, dict) and f_meta.get("schema_version") == 2:
+        issues.extend(check_atomic(fact_map, beats))
     cited_ids: set[str] = set()
     beat_ids: set[str] = set()
     owned_count = 0
@@ -299,13 +410,23 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                             )
                         )
 
-    uncited = [fid for fid in fact_map if fid not in cited_ids]
+    # Include transitive inputs without copying every source into the pitch.
+    if isinstance(f_meta, dict) and f_meta.get("schema_version") == 2:
+        pending = list(cited_ids)
+        while pending:
+            parent = pending.pop()
+            refs = fact_map.get(parent, {}).get("input_refs", [])
+            for key in refs if isinstance(refs, list) else []:
+                if isinstance(key, str) and key not in cited_ids:
+                    cited_ids.add(key)
+                    pending.append(key)
+    uncited = [fid for fid in fact_map if fid not in cited_ids and not fact_map[fid].get("restricted")]
     if uncited:
         issues.append(
             Issue(
                 "S1-11",
                 "INFO",
-                f"View②で意図的に引き算した Fact（{len(uncited)}件）: {', '.join(uncited)}",
+                f"説明用の構成案から参照していない項目（{len(uncited)}件）: {', '.join(uncited)}",
             )
         )
 
@@ -339,7 +460,7 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
         by_domain.setdefault(f["domain"], []).append(f)
         ep = f["epistemic"]
         counts[ep] = counts.get(ep, 0) + 1
-        if is_open_question_epistemic(ep) or is_unverified_epistemic(ep):
+        if not f.get("restricted") and (is_open_question_epistemic(ep) or is_unverified_epistemic(ep)):
             open_items.append(f)
 
     lines = [
@@ -366,7 +487,15 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
             lines.append(f"- `{f['id']}` {badge} **{f['label']}**: {f['value']}")
         lines.append("")
 
-    for dom in facts_doc.get("domains", []):
+    domains = list(facts_doc.get("domains", []))
+    private = [f for f in facts if f.get("restricted")]
+    if private:
+        lines.insert(1, "\n社内限り・末尾の制限情報を含め第三者への開示禁止")
+        for key in by_domain:
+            by_domain[key] = [f for f in by_domain[key] if not f.get("restricted")]
+        by_domain[None] = private
+        domains.append({"id": None, "title": "付録　社内限り・第三者開示禁止"})
+    for dom in domains:
         lines.append(f"## {dom['title']}")
         if dom.get("summary"):
             lines.append(f"*{dom['summary']}*")
@@ -377,6 +506,15 @@ def render_study_guide(facts_doc: dict[str, Any]) -> str:
             lines.append(f"- **要点**: {f['value']}")
             lines.append(f"- **詳細**: {f['detail']}")
             lines.append(f"- **出所**: {f['source']}（更新: {f['updated_at']}）")
+            for field, title in (("as_of", "基準日"), ("source_url", "参照先"), ("locator", "該当箇所"),
+                                 ("source_check", "確認状況"), ("legacy_id", "旧ID"),
+                                 ("formula", "算式"), ("verification", "確認方法"), ("decision_impact", "判断への影響")):
+                if f.get(field):
+                    lines.append(f"- {title}　{f[field]}")
+            if f.get("input_refs"):
+                lines.append("- 参照ID　" + "、".join(f["input_refs"]))
+            if f.get("restricted"):
+                lines.append("- 社内限り・第三者開示禁止")
             sid = str(f.get("slide_id", "") or "").strip()
             chart_pat = str(f.get("chart_pattern", "") or "").strip()
             if sid or chart_pat:
@@ -716,6 +854,26 @@ def run_selftest() -> int:
         assert "[INFO S1-11]" in pitch and "F-BASE-03" in pitch, "Expected uncited fact F-BASE-03"
         assert "Part 1: 問題編" in drill and "Part 2: 解答・暗記フック編" in drill
 
+        # V2 checks must fail closed on broken or unsafe arithmetic.
+        from copy import deepcopy
+        example = load_yaml(root / "ssot" / "facts.yaml")
+        example_thesis = load_yaml(root / "ssot" / "thesis.yaml")
+        for fid, changes in [
+            ("F-PLAN-01", {"number": 5001}),
+            ("F-PLAN-02", {"formula": "{F-PLAN-01}/0+{F-PLAN-03}"}),
+            ("F-PLAN-02", {"formula": "print({F-PLAN-01}+{F-PLAN-03})"}),
+            ("F-PLAN-02", {"input_refs": ["NOT-FOUND"]}),
+            ("F-PLAN-01", {"input_refs": ["F-PLAN-02"]}),
+            ("F-PLAN-03", {"restricted": True}),
+            ("F-BASE-01", {"restricted": True}),
+            ("F-RISK-01", {"verification": ""}),
+            ("F-RISK-01", {"decision_impact": ""}),
+            ("F-BASE-01", {"locator": None}),
+        ]:
+            case = deepcopy(example)
+            next(f for f in case["facts"] if f["id"] == fid).update(changes)
+            assert any(i.code == "S1-14" for i in validate(case, example_thesis)), (fid, changes)
+
         # Negative / error detection tests (S1-01, S1-02, S1-03, S1-05, S1-08, S1-09, S1-10)
         bad_facts = {
             "meta": {"project_name": "BadCase", "as_of": "2026-04-01"},
@@ -890,7 +1048,7 @@ def run_selftest() -> int:
             f"Duplicate slide_id not flagged: {dup_issues}"
         )
 
-    print("selftest ok (init, render 3 views, S1-01..S1-12 checks, legacy epistemic alias, optional pptx metadata)")
+    print("selftest ok (init, render 3 views, S1-01..S1-12 and S1-14 checks, legacy epistemic alias, optional pptx metadata)")
     return 0
 
 
