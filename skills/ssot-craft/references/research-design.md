@@ -229,3 +229,7 @@ python3 scripts/research_register.py /tmp/design-example --from-design
 ### 設計の参考資料
 
 [CFA Instituteの企業分析](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/company-analysis-past-and-present)と[業界分析](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/industry-and-competitive-analysis)を、企業実績と外部環境を分ける参考にした。[HBSの競争要因](https://www.isc.hbs.edu/strategy/business-strategy/Pages/the-five-forces.aspx)と[競争上の位置づけ](https://www.isc.hbs.edu/strategy/business-strategy/Pages/strategic-positioning.aspx)から業界構造と自社の違いを別に問う。[McKinseyの長期業績評価](https://www.mckinsey.com/capabilities/strategy-and-corporate-finance/our-insights/measuring-long-term-performance)を参考に投資と回収を対応させた。観点数と分類はこのスキルで定めた。
+
+### 設計と資料の照合
+
+採用する問いのうち、範囲の混同や内訳の漏れが答えを変えるものには、展開前に[固定条件と必要な内訳](coverage.md#固定条件と必要な内訳)を指定する。全社、事業、個別事象のいずれでも同じ方法を使う。採用後に範囲を改めるときは設計を更新し、既存の証拠を再利用する。

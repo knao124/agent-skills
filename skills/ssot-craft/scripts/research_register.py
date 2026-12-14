@@ -13,9 +13,9 @@ from pathlib import Path
 
 import yaml
 
-from company_scope import signature, subjects, validate_plan
-from evidence_scope import coverage
-from render_views import WEAK_SOURCE_RE, check_atomic, load_yaml
+from company_scope import load_design as load_yaml, signature, subjects, validate_plan
+from evidence_scope import coverage, match_evidence
+from render_views import WEAK_SOURCE_RE, check_atomic
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "assets/templates/research-trees"
@@ -335,6 +335,12 @@ def answer_status(item, rows, active, owners, code, explicit=False):
             owners[k] == code for k in refs), f"{code} の直接根拠が分類外")
     evidence = bool(refs) and all(rows[k]["epistemic"] in ("fact", "calculation") for k in refs)
     incomplete = item.get("conflict") or item.get("missing")
+    if "requirements" in item:
+        matched = match_evidence(item["requirements"], refs, rows)
+        absent = [name for name, ids in matched.items() if not ids]
+        if absent and item.get("answer") == "確認済":
+            raise ValueError(f"{code} の直接根拠が不足 " + "、".join(absent))
+        incomplete = incomplete or absent
     if refs:
         fields(item, "checked")
         require(item["checked"].strip() != "未調査", f"{code} の直接根拠に調査記録が必要")
@@ -871,6 +877,7 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
             )
             results = []
             checks = b.get("checks", [])
+            require("requirements" not in b, "根拠条件は分類の checks 内の問いに指定")
             if b.get("group_only"):
                 require(not {"answer", "refs", "checked", "missing", "conflict"}.intersection(b),
                         f"{code}: 見出しに回答を記載できません。配下の問いへ移してください")
@@ -923,6 +930,11 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                 source_map[key] = []
             for check, result in zip(checks, results):
                 result["label"] = check["label"]
+                if "requirements" in check and not check.get("exclude_reason"):
+                    result["requirements"] = check["requirements"]
+                    result["evidence_by_part"] = match_evidence(
+                        check["requirements"], check.get("refs", []), rows
+                    )
                 if check.get("applicability"):
                     result["applicability"] = check["applicability"]
             effective = [r["status"] for r in results if r["status"] != "対象外"]
@@ -1044,6 +1056,12 @@ def publish(project, register, mapping, omitted):
         register["notice"] + "　" + register["as_of"],
         "",
     ]
+    questions = [q for section in register["sections"] for branch in section["branches"]
+                 for q in branch.get("checks", []) if q["status"] != "対象外"]
+    if questions:
+        count = sum("evidence_by_part" in q for q in questions)
+        lines.append(f"個別の問い{len(questions)}件のうち、根拠条件を設定した問いは{count}件。"
+                     "条件未設定の問いでは、対象や内訳の一致を機械検査していません。")
     if register.get("deferred"):
         lines.append("## 採用範囲外の候補（観点見出しと個々の問いを含む。進捗集計外）")
         for key, entry in register["deferred"].items():
@@ -1060,6 +1078,8 @@ def publish(project, register, mapping, omitted):
             for answer in b.get("checks", []):
                 detail = answer.get("reason") or "、".join(answer.get("refs", []))
                 lines.append(f'- {answer["status"]}　{answer["label"]}　{answer["question"]}　{detail}')
+                for part, ids in answer.get("evidence_by_part", {}).items():
+                    lines.append(f'  - {part}　' + ("、".join(ids) or "直接根拠なし"))
                 if answer.get("applicability"):
                     lines.append("  - 適用条件　" + answer["applicability"])
             if b.get("related"):

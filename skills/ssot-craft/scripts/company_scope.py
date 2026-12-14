@@ -5,7 +5,7 @@ import re
 
 import yaml
 
-from render_views import load_yaml
+from evidence_scope import evidence_parts
 
 
 class DesignLoader(yaml.SafeLoader):
@@ -15,7 +15,7 @@ class DesignLoader(yaml.SafeLoader):
         for key, _ in node.value:
             name = self.construct_object(key, deep=deep)
             if name in seen:
-                raise ValueError(f"設計のキー重複 {name}（{key.start_mark.line + 1}行）")
+                raise ValueError(f"YAMLのキー重複 {name}（{key.start_mark.line + 1}行）")
             seen.add(name)
         return super().construct_mapping(node, deep=deep)
 
@@ -24,7 +24,7 @@ def load_design(path):
     with path.open(encoding="utf-8") as stream:
         doc = yaml.load(stream, Loader=DesignLoader)
     if not isinstance(doc, dict):
-        raise ValueError(f"{path} の設計は辞書で指定")
+        raise ValueError(f"{path} は辞書で指定")
     return doc
 
 
@@ -60,7 +60,7 @@ def subjects(folder):
             or type(event.get("transaction", False)) is not bool
         ):
             raise ValueError(f"事象の照合先が不正 {event['code']}")
-    if set(plan) - {"project", "as_of", "company", "businesses", "additions", "deferred"}:
+    if set(plan) - {"project", "as_of", "company", "businesses", "additions", "deferred", "requirements"}:
         raise ValueError("scope.yaml の未定義キーを確認")
     units = plan["businesses"]
     for unit in units:
@@ -224,6 +224,18 @@ def subjects(folder):
                 ],
             )
         )
+    rules = plan.get("requirements", {})
+    if not isinstance(rules, dict):
+        raise ValueError("requirements は対象ID/問いIDごとに指定")
+    questions = {
+        section["code"] + "/" + q["id"]: q
+        for section in sections for b in section["branches"] for q in b["checks"]
+    }
+    for key, rule in rules.items():
+        if key not in questions:
+            raise ValueError(f"根拠条件の対象が未採用または不明 {key}")
+        evidence_parts(rule)
+        questions[key]["requirements"] = rule
     return (
         dict(
             title=company["project"],
@@ -261,6 +273,8 @@ def signature(tree):
                     b.get("models"),
                     b.get("transaction"),
                 ]
+                if "requirements" in q:
+                    out[key].append(q["requirements"])
     return out
 
 
@@ -274,7 +288,7 @@ def validate_plan(project, tree):
         return
     if not path.is_file():
         raise ValueError("採用した問いの一覧がありません")
-    frozen = load_yaml(path)
+    frozen = load_design(path)
     if frozen["source"] not in ("models", "design"):
         raise ValueError("採用範囲の出所が不正")
     expected = frozen["questions"]
