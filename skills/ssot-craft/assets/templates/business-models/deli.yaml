@@ -39,6 +39,7 @@ checks:
   purpose: 開閉店や改装の影響を分ける。
   request: 開閉店日、休業日、日別実績
 - base: '3.05'
+  lens: B7
   path: 衛生管理
   question: 各拠点に必要な許可と衛生管理の実施状況はどうか。
   purpose: 休業や回収の範囲を確かめる。

@@ -42,6 +42,10 @@ def check_review(tree, doc, previous, frozen, review):
     def issue(message):
         issues.append(message)
 
+    if tree.get("scoped"):
+        from company_scope import signature
+        if tree.get("question_digest") != digest(signature(tree)):
+            issue("採用した問いが設計時と異なる")
     if frozen is None:
         issue("収集時の台帳記録がない")
     elif frozen != current:

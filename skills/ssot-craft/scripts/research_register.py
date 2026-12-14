@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from company_scope import signature, subjects, validate_plan
 from evidence_scope import coverage
 from render_views import WEAK_SOURCE_RE, check_atomic, load_yaml
 
@@ -90,6 +91,8 @@ def design(project, template, title, as_of, models=(), event=None):
             require(check["base"] in all_rows, "モデルの照合先が不正")
             lens = check.setdefault("lens", owner[check["base"]])
             require(lens in lenses and lens.startswith("B"), f"{name} の事業観点が不正")
+            require(check["base"] in lenses[lens]["primary"] + lenses[lens]["related"],
+                    f"{name} の照合先が観点にない")
             check["id"] = f"{name}-{i}"
         details.append(dict(model, id=name))
     events = load_yaml(event) if event else {"branches": []}
@@ -102,11 +105,12 @@ def design(project, template, title, as_of, models=(), event=None):
         for b in events["branches"]:
             fields(b, "title", "group")
             require(set(b) <= {"code", "title", "group", "question", "purpose", "request",
-                               "cross_checks", "models"}, "設計には事象の定義だけを指定")
+                               "cross_checks", "models", "transaction"}, "設計には事象の定義だけを指定")
             for key, allowed in (("cross_checks", all_rows), ("models", models)):
                 links = b.get(key, [])
                 require(isinstance(links, list) and all(k in allowed for k in links),
                         f"{b['code']} の照合先が不正")
+            require(type(b.get("transaction", False)) is bool, "取引の有無は真偽値")
             require(b.get("cross_checks"), "照合先を指定")
     for item in [*all_rows.values(), *(c for m in details for c in m["checks"]), *events["branches"]]:
         fields(item, "question", "purpose", "request")
@@ -144,6 +148,10 @@ def init(project, template, title, as_of, models=()):
                     id=f"{name}-{i}", label=model["title"] + " " + check["path"],
                     question=check["question"], request=check["request"],
                     purpose=check.get("purpose", branch["purpose"]), checked="未調査", refs=[]))
+    save_new(project, doc, title, as_of, "models" if models else None)
+
+
+def save_new(project, doc, title, as_of, source):
     folder = project / "ssot"
     folder.mkdir(parents=True, exist_ok=True)
     facts = {
@@ -161,10 +169,19 @@ def init(project, template, title, as_of, models=()):
     require(
         not any(
             (folder / filename).exists()
-            for filename in ("research_tree.yaml", "facts.yaml")
+            for filename in ("research_tree.yaml", "facts.yaml", "questions.yaml")
         ),
         "既存台帳は上書きしません",
     )
+    if source:
+        doc["scoped"] = True
+        if source == "design":
+            doc["selection"] = []
+        compile_register(doc, facts, project, initializing=True)
+        from research_review import digest
+        plan = dict(source=source, questions=signature(doc))
+        doc["question_digest"] = digest(plan["questions"])
+        (folder / "questions.yaml").write_text(yaml.safe_dump(plan, allow_unicode=True))
     for name, obj in [("research_tree", doc), ("facts", facts)]:
         (folder / (name + ".yaml")).write_text(
             yaml.safe_dump(obj, allow_unicode=True, sort_keys=False, width=160),
@@ -307,9 +324,43 @@ def pl_titles(years, data, unit):
     ]
 
 
-def compile_register(tree, doc, project):
+def checked_note(item):
+    return "　".join(filter(None, [item.get("checked", "調査範囲の記録なし"),
+                                  item.get("missing"), item.get("conflict")]))
+
+
+def answer_status(item, rows, active, owners, code, explicit=False):
+    refs = item.get("refs", [])
+    require(isinstance(refs, list) and all(isinstance(k, str) and k in active and
+            owners[k] == code for k in refs), f"{code} の直接根拠が分類外")
+    evidence = bool(refs) and all(rows[k]["epistemic"] in ("fact", "calculation") for k in refs)
+    incomplete = item.get("conflict") or item.get("missing")
+    if not explicit and "answer" not in item:
+        if evidence:
+            return "一部確認" if incomplete else "確認済"
+        return "未調査" if item.get("checked") == "未調査" and not refs else "未確認"
+    answer = item.get("answer")
+    require(answer in ("未調査", "未確認", "一部確認", "確認済"), "回答状態が不正")
+    require((answer in ("一部確認", "確認済")) == evidence, f"{code} の回答と直接の根拠が不一致")
+    fields(item, "checked")
+    require((answer == "未調査" and not refs and item["checked"] == "未調査")
+            or (answer != "未調査" and item["checked"].strip() != "未調査"),
+            f"{code} の調査記録と回答が不一致")
+    if answer == "確認済":
+        require(not incomplete, "矛盾や不足が残る問いは確認済にできません")
+    if answer == "一部確認":
+        fields(item, "missing")
+    return answer
+
+
+def compile_register(tree, doc, project, *, initializing=False):
+    if not initializing:
+        validate_plan(project, tree)
     meta = doc["meta"]
     fields(meta, "project_name")
+    if tree.get("scoped") and "as_of" in tree:
+        require((tree["title"],str(tree["as_of"])) == (meta["project_name"],str(meta["as_of"])),
+                "調査設計と台帳の案件名または基準日が不一致")
     date.fromisoformat(str(meta["as_of"]))
     require(meta["schema_version"] == 2, "facts.yaml は schema_version: 2 を使う")
     chapters = unique(tree["sections"], "code")
@@ -816,29 +867,36 @@ def compile_register(tree, doc, project):
                 b["review_note"].strip()
             )
             results = []
-            for check in b.get("checks", []):
+            checks = b.get("checks", [])
+            separate = not b.get("group_only") and any(
+                c["id"].rsplit("-", 1)[0] in MODELS for c in checks)
+            core = answer_status(b, rows, active, owners, code) if separate else None
+            core_ok = core == "確認済"
+            seen_refs = set(b.get("refs", [])) if separate else set()
+            for check in checks:
                 fields(check, "id", "label", "question", "purpose", "request")
                 refs = check.get("refs", [])
                 require(isinstance(refs, list) and all(isinstance(k, str) for k in refs),
                         "refs は直接回答のIDの配列で指定")
+                if separate or b.get("group_only"):
+                    if seen_refs.intersection(refs):
+                        fields(check, "reuse_reason")
+                    seen_refs.update(refs)
+                    if b.get("group_only"):
+                        require(all(rows.get(k, {}).get("subject") == s["code"] for k in refs),
+                                f"{code} の根拠の対象が不一致")
                 if check.get("exclude_reason"):
                     require(not refs and isinstance(check["exclude_reason"], str)
                             and check["exclude_reason"].strip(), "対象外の理由と参照を確認")
                     results.append(dict(id=check["id"], question=check["question"],
                                         status="対象外", reason=check["exclude_reason"]))
                     continue
-                require(
-                    all(k in active and owners[k] == code for k in refs),
-                    "確認項目の根拠が分類外",
-                )
-                if refs and all(
-                    rows[k]["epistemic"] in ("fact", "calculation") for k in refs
-                ):
-                    results.append(dict(id=check["id"], question=check["question"],
-                                        status="確認済", refs=refs))
+                state = answer_status(check, rows, active, owners, code, b.get("group_only"))
+                results.append(dict(id=check["id"], question=check["question"], status=state,
+                                    refs=refs, missing=check.get("missing", ""),
+                                    conflict=check.get("conflict", "")))
+                if state == "確認済":
                     continue
-                state = "未調査" if check.get("checked") == "未調査" and not refs else "未確認"
-                results.append(dict(id=check["id"], question=check["question"], status=state))
                 key = "GAP-" + code + "-" + check["id"]
                 require(key not in source_map, "確認項目のIDが重複")
                 items.append(
@@ -849,12 +907,16 @@ def compile_register(tree, doc, project):
                         check["question"],
                         meta["as_of"],
                         purpose=check["purpose"],
-                        checked=check.get("checked", "調査範囲の記録なし"),
+                        checked=checked_note(check),
                         request=check["request"],
                     )
                 )
                 source_map[key] = []
+            for check, result in zip(checks, results):
+                result["label"] = check["label"]
             effective = [r["status"] for r in results if r["status"] != "対象外"]
+            if separate:
+                effective.append(core)
             require(not results or effective, f"{code}: 全問が対象外なら分類に exclude_reason を設定")
             confirmed = "確認済" in effective if results else any(it["status"] == "事実" for it in items)
             branch_question = b.get("question", "").strip()
@@ -864,10 +926,10 @@ def compile_register(tree, doc, project):
                 for it in items
             )
             complete = (
-                reviewed and confirmed and all(it["status"] == "事実" for it in items)
+                (not separate or core_ok) and reviewed and confirmed and all(it["status"] == "事実" for it in items)
             )
             if (
-                not complete
+                not complete and not core_ok and not b.get("group_only")
                 and not has_question
                 and (branch_question or not reviewed or not items)
             ):
@@ -881,7 +943,7 @@ def compile_register(tree, doc, project):
                         b["question"],
                         meta["as_of"],
                         purpose=b["purpose"],
-                        checked=b.get("checked", "調査範囲の記録なし"),
+                        checked=checked_note(b),
                         request=b["request"],
                     )
                 )
@@ -890,7 +952,12 @@ def compile_register(tree, doc, project):
             for item in items:
                 if item["status"] == "疑問":
                     fields(item, "purpose", "request", "checked")
-            if confirmed:
+            if b.get("group_only") or separate:
+                require(effective, "見出しには問いが必要")
+                state = coverage(effective)
+                if state == "確認済" and any(i["status"] == "疑問" for i in items):
+                    state = "一部確認"
+            elif confirmed:
                 state = "確認済" if complete else "一部確認"
             elif results:
                 state = coverage(effective)
@@ -914,7 +981,7 @@ def compile_register(tree, doc, project):
         "調査範囲またはIDの対応を確認",
     )
     serialized = json.dumps(
-        [sections, omitted, meta["project_name"]], ensure_ascii=False
+        [sections, omitted, tree.get("deferred", {}), meta["project_name"]], ensure_ascii=False
     )
     for k in internal:
         for value in (k, rows[k].get("value", "")):
@@ -928,6 +995,7 @@ def compile_register(tree, doc, project):
             "as_of": str(meta["as_of"]),
             "notice": "社内限り・第三者開示禁止",
             "sections": sections,
+            **({"deferred": tree["deferred"]} if tree.get("deferred") else {}),
         },
         source_map,
         omitted,
@@ -943,6 +1011,10 @@ def publish(project, register, mapping, omitted):
         register["notice"] + "　" + register["as_of"],
         "",
     ]
+    if register.get("deferred"):
+        lines.append("## 採用範囲外の候補（観点見出しと個々の問いを含む。進捗集計外）")
+        for key, entry in register["deferred"].items():
+            lines.append(f'- {key}　{entry["label"]}　{entry["status"]}　{entry["reason"]}')
     for s in register["sections"]:
         lines.append("## " + s["title"])
         for b in s["branches"]:
@@ -950,7 +1022,7 @@ def publish(project, register, mapping, omitted):
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
             for answer in b.get("checks", []):
                 detail = answer.get("reason") or "、".join(answer.get("refs", []))
-                lines.append(f'- {answer["status"]}　{answer["question"]}　{detail}')
+                lines.append(f'- {answer["status"]}　{answer["label"]}　{answer["question"]}　{detail}')
             if b.get("related"):
                 lines.append("関連する本文ID　" + "、".join(b["related"]))
             for j, it in enumerate(items, 1):
@@ -1005,13 +1077,14 @@ if __name__ == "__main__":
     parser.add_argument("--model", action="append", choices=MODELS, default=[])
     parser.add_argument("--event", type=Path, help="固有事象の定義")
     parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
+    parser.add_argument("--from-design", action="store_true", help="採用した問いを新規台帳に展開")
     parser.add_argument("--snapshot", action="store_true", help="分類前の台帳を記録")
     parser.add_argument("--handoff", action="store_true", help="引き渡し前の照合")
     parser.add_argument("--previous", type=Path, help="再構築前の台帳")
     args = parser.parse_args()
     if args.previous and not args.handoff:
         parser.error("--previous は --handoff と併用")
-    if sum([args.snapshot, args.handoff, bool(args.init)]) > 1:
+    if sum([args.snapshot, args.handoff, bool(args.init), args.from_design]) > 1:
         parser.error("収集時点の保存、引き渡し、初期化は別々に実行")
     if args.event and not args.design_only:
         parser.error("--event には --design-only が必要")
@@ -1020,6 +1093,9 @@ if __name__ == "__main__":
     if args.model and not args.init:
         parser.error("--model は初期化時のみ指定可能")
     p = args.project
+    if args.from_design:
+        planned, as_of = subjects(p / "design")
+        save_new(p, planned, planned["title"], as_of, "design")
     if args.init:
         require(args.title and args.as_of, "--title と --as-of が必要")
         if args.design_only:
