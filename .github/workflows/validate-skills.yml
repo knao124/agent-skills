@@ -23,10 +23,15 @@ jobs:
           python-version: "3.12"
 
       - name: Install Agent Skills validator
-        run: python -m pip install --upgrade pip skills-ref
+        run: python -m pip install --upgrade pip skills-ref PyYAML
 
       - name: Validate skill directories
         run: scripts/validate-skills.sh --skip-gh
+
+      - name: Check research and story workflows
+        run: |
+          python -m unittest discover -s skills/ssot-craft/scripts
+          python skills/ssot-craft/scripts/render_views.py --selftest
 
       - name: Validate gh skill discovery
         env:

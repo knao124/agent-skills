@@ -328,6 +328,14 @@ def verify(source, stem):
                     or flat("- 本文: " + item["text"]) not in chunk
                 ):
                     fail("Markdownの項目または本文が不一致")
+                for key in ("record_ids", "question_id"):
+                    if item.get(key) != page.get(key):
+                        fail(f"ページ対応表の {key} が不一致")
+                for evidence in item.get("evidence", []):
+                    keys = ("id", "label", "source", "locator", "as_of", "note", "detail", "source_url")
+                    row = "- 集約元　" + "　".join(str(evidence[k]) for k in keys if evidence.get(k))
+                    if flat(row) not in chunk:
+                        fail("集約元のIDと出典、留保が対応テキストと不一致")
                 check_content(slide, doc, sec, br, item, position, fail)
             else:
                 for target, it in position.items():

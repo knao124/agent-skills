@@ -192,7 +192,8 @@ def body_renders_evidence(item: dict[str, Any]) -> bool:
     if mode in ("statement", "numeric", "question", "excerpt"):
         return True
     if mode in ("bar", "line"):
-        return chart_uses_side_panel(item)
+        # A composition chart has a total caption, but no panel for the components.
+        return item.get("visual", {}).get("total") is None and chart_uses_side_panel(item)
     return False
 
 

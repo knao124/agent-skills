@@ -315,7 +315,10 @@ branches:
         reg, mapping, _ = self.build()
         result = reg["sections"][0]["branches"][0]
         self.assertEqual(result["coverage"], "一部確認")
-        self.assertIn("元帳と不一致", result["response"]["checked"])
+        self.assertEqual("原表", result["response"]["checked"])
+        self.assertEqual("元帳と不一致", result["response"]["conflict"])
+        gap = next(it for it in result["items"] if it["id"] == "GAP-1.01")
+        self.assertIn("未確認　確定値　矛盾　元帳と不一致", gap["checked"])
         self.assertIn("GAP-1.01", mapping)
         b["answer"] = "確認済"
         with self.assertRaises(ValueError):

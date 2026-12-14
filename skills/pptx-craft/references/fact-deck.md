@@ -20,6 +20,12 @@ python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 - `--font-dir /path/to/fonts`: 静的なNoto Sans JPのTTFまたはOTFファイルを配置したディレクトリをLibreOfficeと文字幅計測へ渡す。環境変数 `FACT_DECK_FONT_DIR` でも同じディレクトリを指定できる
 - `--skip-pdf`: LibreOfficeによるPDF変換とPyMuPDFによる後処理を省略し、PPTX・Markdown・ページ対応表JSONのみを生成する
 
+## 問いと記録に戻る
+
+`views/register.json` は事実確認用の入力。説明の草案を収めた `views/iteration.json` は別用途であり、この描画コマンドには渡さない。ページ対応表の `ids` は表示項目IDを示す。入力にあれば、`record_ids` で集約前の記録、`question_id` で未解決の問いを追う。案内は項目として数えない。旧形式で省略したIDは検証対象にならない。
+
+集約時は `record_ids` と同順の `evidence` に記録ごとの出典、該当箇所、時点と留保を渡す。対応テキストに全行を残す。結論を変える条件は本文にも書く。構成比の内訳と総額の出典が異なる場合は両方を表示する。`scripts/check_fact_pages.py` で元データと本文、図表、リンク、対応テキスト、ページ対応表を照合する。原資料の意味と集計条件は別途確認する。
+
 ## 構成を決める
 
 同じ対象について、業務範囲、実績、裏付け、未解決事項を順にたどれる構成にする。企業分析の例では、倉庫の開設から梱包・配達の分担へ進む。3期のPLと事業別売上高で会社全体の規模を示す。次に出荷量を期間と拠点で分け、集計規程、責任者の説明、照合できていない記録を区別してから、同じ会社・期間の利益の増減を詳しく見る。出荷増と利益の因果関係はこの並びだけでは示せない。

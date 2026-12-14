@@ -1,14 +1,14 @@
 # SSOT スキーマ仕様 ＆ 機械整合チェック（`render_views.py`）
 
-`ssot-craft` が扱う 2 層 SSOT（`ssot/facts.yaml` と `ssot/thesis.yaml`）の標準スキーマ、View 出力仕様、および層 1 機械検査ルールを定義する。
+ここでは台帳から理解用のメモを作る方法と、説明の練習に必要な追加項目を扱う。仮の説明一文から始める場合や調査の問いと結ぶ場合は、[三つの入口と更新方法](iteration.md)を参照する。詳細な口頭試問用の項目は後から補える。
 
 ---
 
 ## 新規台帳の仕様（meta.schema_version が整数の2）
 
-実行例は同梱の [facts.yaml](../assets/templates/facts.yaml) と [thesis.yaml](../assets/templates/thesis.yaml) を参照する。既存の必須項目に加えて次を使う。
+実行例は同梱の [facts.yaml](../assets/templates/facts.yaml) と [thesis.yaml](../assets/templates/thesis.yaml) を参照する。教材用の値は流用しない。
 
-- `id` と `slide_id` は一意で、並べ替えても振り直さない。`legacy_id` は移行元。説明用の `fact_refs` は現行IDだけを参照する。
+- `id` は一意で、並べ替えても振り直さない。既存のスライドを示す `slide_id` は任意。指定する場合は一意にする。`legacy_id` は移行元。説明用の `fact_refs` は現行IDだけを参照する。
 - `as_of` は情報を評価した基準日で、`updated_at` は編集日。対象期間は見出しか本文にも書く。`locator` は原本のページ、節、表、発言位置など。`fact` と `unverified_claim` には `source_url` を残す。取得できないときは `source_check` に不足内容を明記する。対象資料と該当箇所を特定できない主張は未検証にする。
 - `assumption` は仮定を置いた理由を、`judgment` は判断主体と条件を明記する。根拠の参照は `input_refs` に列挙する。
 - `calculation` は `formula`、`input_refs`、`number`、`unit` を持つ。例は `{F-A}+{F-B}`。入力にも数値と単位を付ける。四則演算、括弧、累乗 ** のみを使い、単位換算も式に書く。各段階でPythonのroundを使い、`precision` は小数桁数（既定2、0〜12）。表示用の文章と単位の妥当性は人が確認する。丸め前の値が必要な場合は途中の桁を保持する。
@@ -45,8 +45,8 @@ facts:
     detail: "背景・算式・内訳・前提条件（View①で網羅確認するための詳細）"
     source: "一次出典（資料名・シート名・ページ・統計名など）"
     updated_at: "YYYY-MM-DD"
-    # 以下は任意（pptx-craft Phase ①連携時のみ使用・非PPTX用途では省略可）
-    slide_id: "A-01"          # 理解用PPTXのAtomicスライドID（1 Fact = 1 Slide で一意）
+    # 以下は任意（pptx-craft と連携する場合のみ使用・非PPTX用途では省略可）
+    slide_id: "A-01"          # 理解用PPTXのAtomicスライドID（任意）
     chart_pattern: "発散棒"   # pptx-craft references/chart-patterns.md の推奨図表形式
 ```
 
@@ -92,8 +92,8 @@ beats:
       - F-OV-01
     what_we_cut: "View②であえて捨てた情報・後回しにした細部（引き算の明示）"
     anticipated_pushback: "想定ツッコミ → 返し方（根拠 Fact ID つき）"
-    # 以下は任意（pptx-craft Phase ②引用・再構成時のみ使用・非PPTX用途では省略可）
-    slide_refs:               # Phase ①の集約説明スライド（Synthesis）やAtomicスライドの引用元ID
+    # 以下は任意（pptx-craft で既存の資料を引用するときのみ使用・非PPTX用途では省略可）
+    slide_refs:               # 過去のスライドの引用元ID
       - S-01
       - A-01
     chart_pattern: "ウォーターフォール"  # このBeatをスライド化する際の推奨図表形式
@@ -105,8 +105,8 @@ beats:
 
 | `status` | バッジ | 意味 | 遷移条件 |
 |---|---|---|---|
-| `draft_by_ai` | 🤖 AI仮置き（未腹落ち・要口頭試問） | 初回生成時の暫定案 | Phase 1 初期状態 |
-| `calibrating` | 🟡 自分の言葉で突合中（数字・論理を確認待ち） | ユーザー回答を取り込み、SSOT とズレ補正・監査中 | Phase 2 で口頭回答を反映した直後 |
+| `draft_by_ai` | 🤖 AI仮置き（未腹落ち・要口頭試問） | 初回生成時の暫定案 | 初稿 |
+| `calibrating` | 🟡 自分の言葉で突合中（数字・論理を確認待ち） | ユーザー回答を取り込み、SSOT とズレ補正・監査中 | 口頭回答を反映した直後 |
 | `owned_by_human` | ✅ 自分の言葉で確定済 | ユーザーが腹落ちし、資料を閉じて自分の言葉で語れる状態 | ユーザーが明示的に腹落ちを確認したときのみ昇格 |
 
 ---
@@ -120,7 +120,7 @@ beats:
    - 「自分が全体像を理解・復習するための倉庫」であり、このまま他人に説明しない。
 2. **`views/02_pitch_outline.md`（View②：説明用）**
    - `thesis.yaml` のビート順に、30 秒エレベーターピッチ一覧表・各ビートの詳細・自動引用された裏付け Fact（任意の `slide_id` / `chart_pattern` / `slide_refs` があれば併記）・自分の言葉化進捗（`X / N ビート確定済`）・SSOT 整合チェック結果を出力する。
-   - そのまま説明用カンペになり、かつ `pptx-craft` Phase ②のテキスト構成案ゲート（ID 引用・再構成・引き算）への入力になる。
+   - そのまま説明用カンペになり、かつ `pptx-craft` の構成案（ID 引用・再構成・引き算）への入力になる。
 3. **`views/03_qa_drill.md`（View③：口頭試問・暗記ドリル）**
    - 前半に「問題編（聞き手の疑問＋想定ツッコミのみ、答えなし）」、後半に「解答・暗記フック編（30 秒フック＋コアメッセージ＋返し＋根拠 Fact）」を分離配置し、資料を閉じたセルフリハーサルに使える。
 
@@ -147,6 +147,8 @@ beats:
 | `S1-13` | WARN | `facts.yaml`の`value`または`thesis.yaml`の`core_message`で、取得・借入・請求・判断などの動作に先立つ主体語を検出できない | 表示されたIDと文を原資料に照らし、動作主・相手・対象を明記する |
 
 社名や役割名と助詞を手掛かりに文ごとに調べる。たとえば「銀行から」は借入先を示すため、借り手の明記には当たらない。固有名詞を認識できない場合や、相手の欠落を見逃す場合がある。`detail`と`speaker_cue`を含め、当事者の関係は人が確認する。
+
+`S1-15` は説明に残る検証事項を警告する。`--views study` では台帳だけで生成できる。`pitch`、`drill` では撤回した説明を省く。関連の問いとその根拠を表示し、未検証の申告や仮定に依存する算出値は `S1-06` で知らせる。`--strict` は警告も失敗にする。口頭での納得や配布可否の自動判定は行わない。
 
 ### コマンド一覧
 

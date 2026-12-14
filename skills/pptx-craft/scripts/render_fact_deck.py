@@ -193,6 +193,22 @@ def load_and_validate_register(input_path: Path) -> dict[str, Any]:
                     "calculation": _as_str(it.get("calculation")),
                     "visual": visual,
                 }
+                # Page IDs identify layout items. One item may have many input records.
+                origin = {k: it[k] for k in ("record_ids", "question_id") if k in it}
+                records = origin.get("record_ids", [])
+                if (not isinstance(records, list) or not all(isinstance(k, str) and k.strip() for k in records)
+                        or len(set(records)) != len(records)):
+                    raise ValueError(f"{iid}: 参照する記録IDが不正")
+                if "question_id" in origin and (status != "疑問" or not isinstance(origin["question_id"], str)
+                                                or not origin["question_id"].strip()):
+                    raise ValueError(f"{iid}: 問いIDが不正")
+                evidence = it.get("evidence", [])
+                if not isinstance(evidence, list) or any(not isinstance(e, dict) or e.get("restricted") for e in evidence):
+                    raise ValueError(f"{iid}: 集約元の記録を確認")
+                if len(records) > 1 and [e.get("id") for e in evidence] != records:
+                    raise ValueError(f"{iid}: 集約元の記録と出典が不一致")
+                norm_item["origin"] = origin
+                norm_item["evidence"] = evidence
                 norm_item["display_label"] = get_item_label(norm_item)
 
                 vtype = str(visual.get("type") or "").strip().lower()
@@ -982,7 +998,7 @@ def add_content_chrome(
                 )
                 cur_y += 0.24
             note_txt = item["note"]
-            if note_txt:
+            if note_txt and note_txt != item["locator"]:
                 n_full = f"注記：{note_txt}"
                 n_pt, n_ls = ev_mod.fit_font_to_box(
                     n_full, prim.CONTENT_W, 0.62, max_pt=8.4, min_pt=7.4, hard_min_pt=6.6, line_spacing=1.10, pad_tb=0.04
@@ -1356,6 +1372,7 @@ def build_fact_deck(
                     "page": item_pg,
                     "branch": br["code"],
                     "ids": [it["id"]],
+                    **it["origin"],
                     "title": it["display_label"],
                 }
             )
@@ -1381,6 +1398,9 @@ def build_fact_deck(
                     md_parts.append(f"- 根拠・該当箇所: {it['locator']}")
                 if it["url"]:
                     md_parts.append(f"- URL: {it['url']}")
+            for e in it["evidence"]:
+                md_parts.append("- 集約元　" + "　".join(str(e[f]) for f in
+                    ("id", "label", "source", "locator", "as_of", "note", "detail", "source_url") if e.get(f)))
             md_parts.extend(body_md)
             md_parts.append("")
 
