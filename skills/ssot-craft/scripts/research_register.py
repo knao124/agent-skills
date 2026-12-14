@@ -389,8 +389,18 @@ def compile_register(tree, doc, project):
         active = set(selection)
         for key, entry in selection.items():
             fields(entry, "branch")
-            require(set(rows[key].get("input_refs", [])) <= active,
-                    f"{key}: 入力IDも selection に指定する")
+            visual = rows[key].get("visual", {})
+            refs = visual.get("refs", [])
+            require(isinstance(refs, list), f"{key}: 図の参照は配列")
+            needed = set(rows[key].get("input_refs", [])) | set(refs)
+            if visual.get("total_ref"):
+                needed.add(visual["total_ref"])
+            missing = needed - active
+            if missing:
+                # Do not expose confidential IDs in the error.
+                visible = sorted(str(k) for k in missing if eligible.get(k))
+                detail = "、".join(visible) or "未定義または掲載対象外"
+                raise ValueError(f"{key}: 計算・図表の参照先を選択できません。{detail}")
     source_map, owners, pages = {}, {}, {}
     omitted = {}
     for s in chapters.values():
@@ -974,7 +984,14 @@ if __name__ == "__main__":
     parser.add_argument("--model", action="append", choices=("sms", "lease", "projects"), default=[])
     parser.add_argument("--event", type=Path, help="固有事象の定義")
     parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
+    parser.add_argument("--snapshot", action="store_true", help="分類前の台帳を記録")
+    parser.add_argument("--handoff", action="store_true", help="引き渡し前の照合")
+    parser.add_argument("--previous", type=Path, help="再構築前の台帳")
     args = parser.parse_args()
+    if args.previous and not args.handoff:
+        parser.error("--previous は --handoff と併用")
+    if sum([args.snapshot, args.handoff, bool(args.init)]) > 1:
+        parser.error("収集時点の保存、引き渡し、初期化は別々に実行")
     if args.event and not args.design_only:
         parser.error("--event には --design-only が必要")
     if args.design_only and not args.init:
@@ -988,11 +1005,25 @@ if __name__ == "__main__":
             design(p, args.init, args.title, args.as_of, args.model, args.event)
             raise SystemExit(0)
         init(p, args.init, args.title, args.as_of, args.model)
-    publish(
-        p,
-        *compile_register(
-            load_yaml(p / "ssot/research_tree.yaml"),
-            load_yaml(p / "ssot/facts.yaml"),
-            p,
-        ),
-    )
+    if args.handoff:
+        result_path = p / "ssot/review_result.json"
+        result_path.write_text(json.dumps({"issues": ["検査または出力が未完了"]},
+                                          ensure_ascii=False), encoding="utf-8")
+    doc = load_yaml(p / "ssot/facts.yaml")
+    if args.snapshot:
+        from research_review import snapshot
+        data = snapshot(doc)
+        try:
+            with (p / "ssot/collection.json").open("x", encoding="utf-8") as stream:
+                json.dump(data, stream, ensure_ascii=False, indent=2)
+        except FileExistsError:
+            parser.error("収集時の記録が既にあります。更新時は変更理由と旧版を保存してください")
+        raise SystemExit(0)
+    tree = load_yaml(p / "ssot/research_tree.yaml")
+    output = compile_register(tree, doc, p)
+    if args.handoff:
+        from research_review import handoff
+        report = handoff(p, tree, doc, args.previous)
+    publish(p, *output)
+    if args.handoff:
+        result_path.write_text(report, encoding="utf-8")
