@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from research_register import TEMPLATES, compile_register, init, load_yaml, publish
+from research_register import TEMPLATES, compile_register, init, load_yaml
 
 
 def example():
@@ -165,6 +165,9 @@ class TestRegister(unittest.TestCase):
         self.p = Path(tmp.name)
         self.t = load_yaml(TEMPLATES / "general.yaml")
         self.t["sections"][0]["branches"][0]["review_note"] = "対象拠点の全件を照合"
+        self.t["sections"][1]["branches"][0]["question"] = (
+            "当月に受け付けた返品は何箱か。"
+        )
         self.d = example()
 
     def build(self):
@@ -238,6 +241,131 @@ class TestRegister(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build()
 
+    def test_wrong_evidence(self):
+        for index, attr, value in [
+            (0, "source_check", "原本未入手"),
+            (2, "number", 1234),
+            (1, "unit", "円"),
+            (3, "value", "100件のうち計5400箱。"),
+            (5, "questions", [{"restricted": "別冊限定"}]),
+            (5, "questions", ["非掲載テスト値"]),
+            (
+                2,
+                "visual",
+                {"type": "bar", "labels": ["東", "西"], "refs": ["F3", "F3"]},
+            ),
+        ]:
+            with self.subTest(attr=attr):
+                self.d = example()
+                self.d["facts"][index][attr] = value
+                with self.assertRaises(ValueError):
+                    self.build()
+
+    def test_wrong_units(self):
+        self.d["facts"][1].update(unit="円", value="合計40円。")
+        with self.assertRaisesRegex(ValueError, "加減算"):
+            self.build()
+
+    def test_independent_gap(self):
+        self.t["sections"][1]["branches"][0]["question"] = "倉庫間の移送分は含むか。"
+        self.assertIn("GAP-2.01", self.build()[1])
+
+    def test_period_and_titles(self):
+        financial(self.t, self.d)
+        pl = self.t["sections"][1]["branches"][1]["pl"]
+        pl["headlines"][0] = "来年の営業利益は100億円になる。"
+        self.assertNotIn("100億円", str(self.build()[0]))
+        pl["refs"].reverse()
+        with self.assertRaisesRegex(ValueError, "期間"):
+            self.build()
+
+    def test_rounding(self):
+        financial(self.t, self.d)
+        pl = self.t["sections"][1]["branches"][1]["pl"]
+        self.d["facts"][-5].update(number=1401, value="売上高は1401百万円。")
+        with self.assertRaises(ValueError):
+            self.build()
+        pl["rounding_allowance"] = 1
+        with self.assertRaises(ValueError):
+            self.build()
+        pl["note"] = "公表値は百万円単位のため1百万円の端数差がある。"
+        self.assertEqual(
+            self.build()[0]["sections"][-1]["branches"][-1]["items"][0]["visual"][
+                "rounding_allowance"
+            ],
+            1,
+        )
+        pl["rounding_allowance"] = 2
+        with self.assertRaises(ValueError):
+            self.build()
+
+    def test_heading_and_provenance(self):
+        from fact_demo import example_company
+
+        for attr, value in [
+            ("source", "別資料"),
+            ("as_of", "2021-12-31"),
+            ("epistemic", "unverified_claim"),
+        ]:
+            self.t, self.d = example_company()
+            self.d["facts"][1][attr] = value
+            with self.assertRaises(ValueError):
+                self.build()
+        self.t, self.d = example_company()
+        self.d["facts"][0]["visual"]["headline"] = "2014年に開業した。"
+        with self.assertRaisesRegex(ValueError, "集約見出し"):
+            self.build()
+
+    def test_changed_volume(self):
+        from fact_demo import example_company
+
+        for mode in ["sum", "swap", "pct"]:
+            self.t, self.d = example_company()
+            rows = {r["id"]: r for r in self.d["facts"]}
+            vis = rows["W0"]["visual"]
+            if mode == "sum":
+                rows["W1"].update(value="66万箱", number=66)
+                vis["headline"] = vis["headline"].replace("56万箱", "66万箱")
+            if mode == "swap":
+                vis["headline"] = "西倉庫が84万箱、東倉庫が56万箱だった。"
+            if mode == "pct":
+                rows["Y0"].update(
+                    epistemic="calculation",
+                    input_refs=["W0", "Y2"],
+                    formula="{W0}/{Y2}",
+                    unit="%",
+                    value="0.6%",
+                    number=0.6,
+                )
+                del rows["Y0"]["visual"]
+            with self.assertRaises(ValueError):
+                self.build()
+
+    def test_demo(self):
+        from fact_demo import example_company
+
+        self.t, self.d = example_company()
+        reg, m, _ = self.build()
+        self.assertEqual(len(m), 13)
+        self.assertEqual(
+            reg["sections"][1]["branches"][0]["items"][0]["id"], "PL-3.01-1"
+        )
+        self.assertEqual(
+            reg["sections"][2]["branches"][0]["related"], ["PL-3.01-1", "SEG-A"]
+        )
+        self.assertEqual(
+            set().union(*map(set, m.values())), {r["id"] for r in self.d["facts"]}
+        )
+        self.assertNotIn("W1", m)
+        self.assertEqual(m["W0"], ["W0", "W1", "Y2"])
+        self.assertEqual(
+            [b["coverage"] for b in reg["sections"][1]["branches"]],
+            ["確認済", "確認済", "一部確認", "未確認"],
+        )
+        self.d["facts"][1]["restricted"] = True
+        with self.assertRaises(ValueError):
+            self.build()
+
     def test_company(self):
         init(self.p, TEMPLATES / "company-analysis.yaml", "例", "2024-06-30")
         t = load_yaml(self.p / "ssot/research_tree.yaml")
@@ -250,12 +378,8 @@ class TestRegister(unittest.TestCase):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--demo":
-        folder = Path(sys.argv[2])
-        folder.mkdir(parents=True, exist_ok=False)
-        t = load_yaml(TEMPLATES / "general.yaml")
-        t["sections"][0]["branches"][0]["review_note"] = "両拠点を照合"
-        d = example()
-        financial(t, d)
-        publish(folder, *compile_register(t, d, folder))
+        from fact_demo import create
+
+        create(Path(sys.argv[2]))
     else:
         unittest.main()

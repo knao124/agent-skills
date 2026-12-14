@@ -108,6 +108,50 @@ def build_epistemic_badges(facts_doc: dict[str, Any]) -> dict[str, str]:
     return badges
 
 
+def check_restricted(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]:
+    """Keep restricted records out of public references, including legacy ledgers."""
+    errors = []
+    private = set()
+    slides = set()
+
+    def fail(reason):
+        errors.append(Issue("S1-14", "FAIL", reason))
+
+    for fid, row in records.items():
+        if type(row.get("restricted", False)) is not bool:
+            fail("restricted は true または false で指定してください")
+        if row.get("restricted"):
+            private.add(str(fid).strip())
+            sid = str(row.get("slide_id") or "").strip()
+            if sid:
+                slides.add(sid)
+    if not private:
+        return errors
+
+    def intersects(refs, ids):
+        return any(str(key).strip() in ids for key in (refs if isinstance(refs, list) else [refs]))
+
+    for row in records.values():
+        if not row.get("restricted") and intersects(row.get("input_refs", []), private):
+            fail("制限情報を通常項目から参照できない")
+    for beat in beats if isinstance(beats, list) else []:
+        if not isinstance(beat, dict):
+            continue
+        if intersects(beat.get("fact_refs", []), private):
+            fail("閲覧制限のある項目は説明用資料で引用できない")
+        if intersects(beat.get("slide_refs", []), slides | private):
+            fail("閲覧制限のあるスライドは説明用資料で引用できない")
+    return errors
+
+
+def check_public_view(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> None:
+    """Guard direct renderer calls even when CLI validation was skipped."""
+    rows = {row["id"]: row for row in facts_doc.get("facts", [])}
+    errors = check_restricted(rows, thesis_doc.get("beats", []))
+    if errors:
+        raise ValueError(errors[0].message)
+
+
 def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]:
     """Validate a v2 ledger. Formulas are arithmetic only, never executable code."""
     import ast
@@ -187,8 +231,6 @@ def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]
         for key in refs:
             if key not in records:
                 fail(fid, f"入力 {key} が存在しない")
-            elif records[key].get("restricted") and not row.get("restricted"):
-                fail(fid, "制限情報を通常項目から参照できない")
         if kind == "calculation":
             expr = str(row.get("formula", ""))
             if not refs or set(refs) != set(token.findall(expr)) or len(refs) != len(set(refs)):
@@ -208,12 +250,7 @@ def check_atomic(records: dict[str, dict[str, Any]], beats: list) -> list[Issue]
         TopologicalSorter(graph).prepare()
     except CycleError as exc:
         fail("input_refs", f"循環参照 {exc.args[1]}")
-    for beat in beats if isinstance(beats, list) else []:
-        if not isinstance(beat, dict):
-            continue
-        for key in beat["fact_refs"] if isinstance(beat.get("fact_refs"), list) else []:
-            if isinstance(key, str) and records.get(key, {}).get("restricted"):
-                fail(beat.get("id"), "閲覧制限のある項目は説明用資料で引用できない")
+    errors.extend(check_restricted(records, beats))
     return errors
 
 
@@ -304,7 +341,7 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                 issues.append(Issue("S1-02", "FAIL", f"Fact `{fid}`: 未定義の epistemic `{ep}`"))
 
             src = str(fact.get("source", "")).strip()
-            if ep == "fact" and src and WEAK_SOURCE_RE.match(src):
+            if not fact.get("restricted") and ep == "fact" and src and WEAK_SOURCE_RE.match(src):
                 issues.append(
                     Issue(
                         "S1-10",
@@ -314,8 +351,13 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                 )
 
     beats = thesis_doc.get("beats")
-    if isinstance(f_meta, dict) and f_meta.get("schema_version") == 2:
+    version = f_meta.get("schema_version")
+    if type(version) is int and version == 2:
         issues.extend(check_atomic(fact_map, beats))
+    else:
+        if "schema_version" in f_meta and (type(version) is not int or version != 1):
+            issues.append(Issue("S1-14", "FAIL", "schema_version は整数の 2 を指定してください"))
+        issues.extend(check_restricted(fact_map, beats))
     cited_ids: set[str] = set()
     beat_ids: set[str] = set()
     owned_count = 0
@@ -393,6 +435,8 @@ def validate(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> list[Issu
                 else:
                     f_obj = fact_map[ref_s]
                     ep = str(f_obj.get("epistemic", ""))
+                    if f_obj.get("restricted"):
+                        continue
                     if is_unverified_epistemic(ep):
                         issues.append(
                             Issue(
@@ -534,6 +578,7 @@ def render_pitch_outline(
     thesis_doc: dict[str, Any],
     issues: list[Issue],
 ) -> str:
+    check_public_view(facts_doc, thesis_doc)
     meta = thesis_doc["meta"]
     badges = build_epistemic_badges(facts_doc)
     fact_map = {f["id"]: f for f in facts_doc.get("facts", [])}
@@ -613,6 +658,7 @@ def render_pitch_outline(
 
 
 def render_qa_drill(facts_doc: dict[str, Any], thesis_doc: dict[str, Any]) -> str:
+    check_public_view(facts_doc, thesis_doc)
     meta = thesis_doc["meta"]
     badges = build_epistemic_badges(facts_doc)
     fact_map = {f["id"]: f for f in facts_doc.get("facts", [])}

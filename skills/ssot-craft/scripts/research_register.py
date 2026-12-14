@@ -1,15 +1,18 @@
 """Build a fact-only register and its coverage report from a v2 ledger and a research tree."""
 
 import argparse
+import ast
 import json
 import re
 import unicodedata
 from collections import Counter
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from graphlib import TopologicalSorter
 from pathlib import Path
 
 import yaml
+
 from render_views import WEAK_SOURCE_RE, check_atomic, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +102,117 @@ def make_item(key, label, status, text, as_of, **kwargs):
     )
 
 
+def validate_value(row, rows):
+    """Check the actual quantity with its unit, not a matching year or item count."""
+    key = row["id"]
+    unit = row["unit"]
+    fields(row, "unit")
+    prose = (
+        unicodedata.normalize("NFKC", row["value"])
+        .replace(",", "")
+        .replace("−", "-")
+        .replace("△", "-")
+    )
+    suffix = re.escape(unicodedata.normalize("NFKC", unit))
+    quantities = re.findall(r"([-+]?\d+(?:\.\d+)?)\s*" + suffix, prose)
+    require(
+        any(float(n) == row["number"] for n in quantities),
+        f"{key}: 本文と数量・単位が不一致",
+    )
+    if row["epistemic"] != "calculation":
+        return
+    refs = {}
+
+    def bind(m):
+        name = f"x{len(refs)}"
+        refs[name] = rows[m[1]]["unit"]
+        return name
+
+    expr = re.sub(r"\{([A-Za-z0-9_.-]+)\}", bind, row["formula"])
+
+    def dimension(node):
+        if isinstance(node, ast.Name):
+            return refs[node.id]
+        if isinstance(node, ast.Constant):
+            return ""
+        if isinstance(node, ast.UnaryOp):
+            return dimension(node.operand)
+        left, right = dimension(node.left), dimension(node.right)
+        if isinstance(node.op, (ast.Add, ast.Sub)):
+            require(left == right, f"{key}: 加減算の単位が不一致")
+            return left
+        if isinstance(node.op, ast.Div) and left == right:
+            return ""
+        if not right:
+            return left
+        if not left and isinstance(node.op, ast.Mult):
+            return right
+        return left + ("/" if isinstance(node.op, ast.Div) else "×") + right
+
+    body = ast.parse(expr, mode="eval").body
+    result = dimension(body)
+    if not result and unit in ("%", "％") and not row.get("unit_conversion"):
+        require(
+            any(
+                isinstance(n, ast.BinOp)
+                and isinstance(n.op, ast.Mult)
+                and any(
+                    isinstance(side, ast.Constant) and side.value == 100
+                    for side in (n.left, n.right)
+                )
+                for n in ast.walk(body)
+            ),
+            f"{key}: 百分率には100倍の換算が必要",
+        )
+    require(
+        result == unit
+        or (not result and unit in ("%", "％", "倍", "比率", "pt", "ポイント"))
+        or (
+            isinstance(row.get("unit_conversion"), str)
+            and row["unit_conversion"].strip()
+        ),
+        f"{key}: 算式と出力単位が不一致。換算した場合はunit_conversionに根拠を記録",
+    )
+
+
+def pl_titles(years, data, unit):
+    def amount(v):
+        return f"{v:,}{unit}"
+
+    def delta(i):
+        d = data[i][4] - data[i - 1][4]
+        old, now = data[i - 1][4], data[i][4]
+        if old < 0 and now > 0:
+            return f"{years[i]}は営業黒字に転じ、営業利益は{amount(now)}だった。"
+        if old >= 0 and now < 0:
+            return f"{years[i]}は営業赤字に転じ、営業損失は{amount(-now)}だった。"
+        if old < 0 and now < 0:
+            if d == 0:
+                return f"{years[i]}の営業損失は前年と同額の{amount(-now)}だった。"
+            return f"{years[i]}の営業損失は前年より{amount(abs(round(d, 10)))}{'縮小した' if d > 0 else '拡大した'}。"
+        if d == 0:
+            return f"{years[i]}の営業利益は前年と同額の{amount(data[i][4])}だった。"
+        return f"{years[i]}の営業利益は前年より{amount(abs(round(d, 10)))}{'増えた' if d > 0 else '減った'}。"
+
+    rates = [
+        "算出不可"
+        if not row[0]
+        else str(
+            (Decimal(str(row[4])) * 100 / Decimal(str(row[0]))).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
+        )
+        + "%"
+        for row in data
+    ]
+    return [
+        f"{years[-1]}の売上高は{amount(data[-1][0])}、営業{'利益' if data[-1][4] >= 0 else '損失'}は{amount(abs(data[-1][4]))}だった。",
+        delta(1),
+        delta(2),
+        f"営業利益率の推移（{years[0]}から順に{'、'.join(rates)}）",
+    ]
+
+
 def compile_register(tree, doc, project):
     meta = doc["meta"]
     fields(meta, "project_name")
@@ -118,6 +232,11 @@ def compile_register(tree, doc, project):
     unique(doc["facts"], "slide_id")
     issues = check_atomic(rows, [])
     require(not issues, " / ".join(i.message for i in issues))
+    for key, row in rows.items():
+        require(
+            type(row.get("restricted", False)) is bool, f"{key}: restricted は真偽値"
+        )
+        require(isinstance(row.get("visual", {}), dict), f"{key}: visual は辞書")
     order = TopologicalSorter(
         {k: r.get("input_refs", []) for k, r in rows.items()}
     ).static_order()
@@ -152,18 +271,38 @@ def compile_register(tree, doc, project):
                     ),
                     f"{key}: 出典が不明",
                 )
-            if kind == "calculation":
-                prose = (
-                    unicodedata.normalize("NFKC", r["value"])
-                    .replace(",", "")
-                    .replace("−", "-")
-                    .replace("△", "-")
-                )
-                numbers = re.findall(r"[-+]?\d+(?:\.\d+)?", prose)
+            if kind == "fact":
+                check = r.get("source_check", "")
                 require(
-                    any(float(n) == r["number"] for n in numbers),
-                    f"{key}: 再計算した数値が本文にありません",
+                    isinstance(check, str)
+                    and not re.search(
+                        "未入手|未確認|未照合|要照合|要確認|未検証|要検証|未取得|入手待ち|確認待ち|確認が必要|未確認|照合待ち",
+                        check,
+                    ),
+                    f"{key}: 原本未照合の記録は未検証として管理",
                 )
+            if kind in ("fact", "calculation") and "number" in r:
+                validate_value(r, rows)
+            questions = r.get("questions", [])
+            require(
+                isinstance(questions, list)
+                and all(isinstance(q, str) and q.strip() for q in questions),
+                f"{key}: 補足の問いは文字列の配列",
+            )
+            require(
+                all(
+                    isinstance(r.get(k, ""), str)
+                    for k in (
+                        "note",
+                        "detail",
+                        "checked",
+                        "decision_impact",
+                        "verification",
+                        "locator",
+                    )
+                ),
+                f"{key}: 補足欄は文字列",
+            )
             require(not key.startswith(("GAP-", "PL-")), f"予約ID {key}")
     active = {k for k in rows if eligible[k]}
     source_map, owners, pages = {}, {}, {}
@@ -203,6 +342,8 @@ def compile_register(tree, doc, project):
         require(len({r["unit"] for r in data}) == 1, "単位が不一致")
         return [r["number"] for r in data], data[0]["unit"]
 
+    primary = {}
+    cross_refs = {}
     for code, branch in branches.items():
         if code in omitted:
             continue
@@ -215,6 +356,10 @@ def compile_register(tree, doc, project):
             and all(isinstance(y, str) for y in years),
             "3期の期間名が必要",
         )
+        year_numbers = [re.search(r"\d{4}", y) for y in years]
+        if all(year_numbers):
+            y0, y1, y2 = [int(n[0]) for n in year_numbers]
+            require(y0 + 1 == y1 and y1 + 1 == y2, "通期PLは連続3期を古い順に指定")
         groups = pl["refs"]
         require(len(groups) == 3 and all(len(g) == 5 for g in groups), "PLは3期×5項目")
         refs = [k for group in groups for k in group]
@@ -224,14 +369,43 @@ def compile_register(tree, doc, project):
             "PLのIDが重複または分類外",
         )
         data = [values[j : j + 5] for j in (0, 5, 10)]
+        rounding = pl.get("rounding_allowance", 0)
+        require(
+            type(rounding) in (int, float)
+            and 0 <= rounding <= 1
+            and (
+                rounding == 0
+                or (isinstance(pl.get("note"), str) and pl["note"].strip())
+            ),
+            "許容する端数は原単位の1まで。根拠の注記が必要",
+        )
         for sale, cost, gross, sga, op in data:
             require(
-                sale > 0
-                and abs(sale - cost - gross) < 1e-7
-                and abs(gross - sga - op) < 1e-7,
-                "売上高が非正または損益の差引不一致。原典の丸め差を点検し、必要なら個別表示",
+                sale >= 0
+                and abs(sale - cost - gross) < rounding + 1e-7
+                and abs(gross - sga - op) < rounding + 1e-7,
+                "売上高が負または損益の差引不一致。原典の丸め差を点検し、必要なら個別表示",
             )
-        require(len(pl["headlines"]) == 4, "検算した見出しが4件必要")
+        for j, group in enumerate(groups):
+            for k, metric in zip(
+                group, ("売上高", "売上原価", "売上総利益", "販管費", "営業利益")
+            ):
+                row = rows[k]
+                normalized = (
+                    row["label"]
+                    .replace("粗利", "売上総利益")
+                    .replace("販売費及び一般管理費", "販管費")
+                )
+                require(
+                    row.get("period", years[j] if years[j] in normalized else None)
+                    == years[j]
+                    and row.get(
+                        "metric", metric if normalized.endswith(metric) else None
+                    )
+                    == metric,
+                    f"{k}: PLの対象期間または科目が不一致",
+                )
+        titles = pl_titles(years, data, unit)
         labels = [
             "通期損益の3期比較",
             f"{years[0]}から{years[1]}の増減",
@@ -252,15 +426,31 @@ def compile_register(tree, doc, project):
                     rows[k]["source"] + " " + rows[k]["locator"] for k in selected
                 )
             )
-            pages[code].append(
+            urls = list(
+                dict.fromkeys(
+                    rows[k]["source_url"] for k in selected if rows[k].get("source_url")
+                )
+            )
+            target = pl.get("overview_branch", code) if i == 1 else code
+            require(
+                target in branches and target not in omitted,
+                f"{code}: PLの概要の配置先が無効",
+            )
+            if i == 1:
+                primary.update({ref: (key, target) for ref in refs})
+            if target != code:
+                cross_refs.setdefault(code, []).append(key)
+            pages[target].append(
                 make_item(
                     key,
                     label,
                     "事実",
-                    pl["headlines"][i - 1],
+                    titles[i - 1],
                     meta["as_of"],
                     source="、".join(sources),
-                    locator="連結損益計算書",
+                    url=urls[0] if len(urls) == 1 else "",
+                    source_urls=urls,
+                    locator=pl.get("locator", "損益計算書"),
                     note=pl.get("note", ""),
                     visual={
                         "type": "pl",
@@ -268,16 +458,53 @@ def compile_register(tree, doc, project):
                         "years": years,
                         "rows": data,
                         "unit": unit,
+                        "rounding_allowance": rounding,
                     },
                 )
             )
     grouped = {k for refs in source_map.values() for k in refs}
+    # Collapse only an explicitly selected series. Each hidden row must be
+    # traceable to a plotted point on the same page, with the same source.
+    hidden = set()
+    pl_refs = grouped.copy()
+    for key in sorted(active):
+        row = rows[key]
+        spec = row.get("visual", {})
+        require(type(spec.get("combine", False)) is bool, f"{key}: combine は真偽値")
+        if not spec.get("combine"):
+            continue
+        refs = spec.get("refs", [])
+        require(
+            spec["type"] in ("bar", "line", "flow", "timeline")
+            and set(refs) <= active
+            and key in refs
+            and not grouped.intersection(refs),
+            f"{key}: 集約先が重複または不正",
+        )
+        for k in refs:
+            other = rows[k]
+            require(
+                other["epistemic"] == "fact"
+                and owners[k] == owners[key]
+                and (k == key or not other.get("visual"))
+                and all(
+                    row.get(x) == other.get(x)
+                    for x in ("source", "locator", "source_url", "as_of")
+                ),
+                f"{key}: 根拠や分類が異なる場合は個別に掲載",
+            )
+            if k != key:
+                hidden.add(k)
+        grouped.update(refs)
     for key, r in rows.items():
-        if key not in active or key in grouped:
+        if key not in active or key in hidden or key in pl_refs:
             continue
         code = owners[key]
         status = STATUS[r["epistemic"]]
         note = r.get("note", r.get("detail", ""))
+        extra = {}
+        if status == "事実" and "number" in r:
+            extra.update(number=r["number"], unit=r["unit"])
         if r["epistemic"] == "calculation":
             expression = r["formula"]
             for ref in r["input_refs"]:
@@ -285,14 +512,68 @@ def compile_register(tree, doc, project):
                 expression = expression.replace(
                     "{" + ref + "}", f"({value})" if value < 0 else str(value)
                 )
-            note = f"算式　{expression} ＝ {r['number']}{r['unit']}　{note}"
+            expression = (
+                expression.replace("**", "^").replace("*", " × ").replace("/", " ÷ ")
+            )
+            extra["calculation"] = f"{expression} ＝ {r['number']}{r['unit']}"
+            if r.get("unit_conversion"):
+                note = r["unit_conversion"] + "　" + note
         if status == "疑問":
             fields(r, "decision_impact", "verification", "checked")
         visual = {}
         spec = r.get("visual", {})
         if spec:
+            require(
+                not spec.get("total_ref") or spec.get("type") == "bar",
+                "total_ref は棒グラフにのみ指定",
+            )
+            if spec.get("combine"):
+                fields(spec, "headline")
+
+                # A new quantity cannot appear only in the heading.
+                def tokens(text):
+                    return set(
+                        re.findall(
+                            r"[-+]?\d+(?:\.\d+)?",
+                            unicodedata.normalize("NFKC", text).replace(",", ""),
+                        )
+                    )
+
+                details = " ".join(
+                    rows[k]["value"] + " " + rows[k].get("point_label", "")
+                    for k in spec["refs"]
+                )
+                require(
+                    tokens(spec["headline"]) <= tokens(details),
+                    f"{key}: 集約見出しに根拠のない数値",
+                )
             require(status == "事実", "未検証データは比較系列に含めない")
-            if spec["type"] == "excerpt":
+            refs = spec.get("refs", [])
+            require(
+                isinstance(refs, list) and len(set(refs)) == len(refs),
+                f"{key}: 図の参照が重複",
+            )
+            if spec["type"] in ("timeline", "flow"):
+                require(
+                    2 <= len(refs) <= 5
+                    and key in refs
+                    and all(
+                        k in active and rows[k]["epistemic"] == "fact" for k in refs
+                    ),
+                    f"{key}: 経緯・流れには確認済み事実が2〜5件必要",
+                )
+                visual = {
+                    "type": spec["type"],
+                    "steps": [
+                        {
+                            "label": rows[k].get("point_label", rows[k]["label"]),
+                            "text": rows[k]["value"],
+                        }
+                        for k in refs
+                    ],
+                }
+            elif spec["type"] == "excerpt":
+                require(not refs, f"{key}: 原資料抜粋に追加の系列を指定できません")
                 path = (project / spec["path"]).resolve()
                 require(
                     path.is_relative_to(project.resolve())
@@ -303,24 +584,70 @@ def compile_register(tree, doc, project):
                 visual = {"type": "excerpt", "path": str(path)}
             else:
                 vals, unit = inputs(spec["refs"])
+                labels = [rows[k].get("point_label") for k in refs]
+                if not any(labels):
+                    labels = spec.get("labels", [])
+                require(
+                    isinstance(labels, list)
+                    and all(isinstance(x, str) and x.strip() for x in labels)
+                    and len(set(labels)) == len(labels)
+                    and spec.get("labels", labels) == labels,
+                    f"{key}: 比較軸の表示名を確認",
+                )
                 require(
                     spec["type"] in ("bar", "line")
-                    and len(vals) == len(spec["labels"]) >= 2
+                    and len(vals) == len(labels) >= 2
                     and key in spec["refs"],
                     "図の系列が不正",
                 )
+                if spec.get("total_ref"):
+                    total = spec["total_ref"]
+                    require(
+                        spec["type"] == "bar" and total not in refs, "合計の指定が不正"
+                    )
+                    inputs(refs + [total])
+                    require(
+                        sum(Decimal(str(v)) for v in vals)
+                        == Decimal(str(rows[total]["number"])),
+                        f"{key}: 内訳と合計が不一致",
+                    )
+                if spec.get("combine"):
+                    for point, val in zip(labels, vals):
+                        mentions = re.findall(
+                            re.escape(point)
+                            + r"(?:が|は|の|に|の出荷数は|：|、|の合計は)?([+-]?[0-9.]+)"
+                            + re.escape(unit),
+                            spec["headline"].replace(",", ""),
+                        )
+                        require(
+                            all(float(m) == val for m in mentions),
+                            f"{key}: 見出しの系列と金額が不一致",
+                        )
                 visual = {
                     "type": spec["type"],
                     "values": vals,
                     "unit": unit,
-                    "labels": spec["labels"],
+                    "labels": labels,
                 }
+        if spec.get("total_ref"):
+            total = rows[spec["total_ref"]]
+            require(
+                all(v >= 0 for v in vals) and total["number"] > 0,
+                "構成比には非負の内訳と正の合計が必要",
+            )
+            visual["total"] = total["number"]
+            visual["total_label"] = total["label"]
+            visual["total_source"] = total["source"] + " " + total["locator"]
+            if any(rows[k].get("basis") for k in refs):
+                for k in refs:
+                    fields(rows[k], "basis")
+                visual["bases"] = [rows[k]["basis"] for k in refs]
         pages[code].append(
             make_item(
                 key,
                 r["label"],
                 status,
-                r["value"],
+                spec.get("headline", r["value"]) if spec.get("combine") else r["value"],
                 r["as_of"],
                 source=r.get("source", ""),
                 locator=r["locator"],
@@ -331,16 +658,24 @@ def compile_register(tree, doc, project):
                 request=r.get("verification", ""),
                 questions=r.get("questions", []),
                 visual=visual,
+                **extra,
             )
         )
         source_map[key] = list(
             dict.fromkeys(
                 [key]
                 + spec.get("refs", [])
+                + ([spec["total_ref"]] if spec.get("total_ref") else [])
                 + [i for i in r.get("input_refs", []) if i in active]
             )
         )
 
+    for k in active - pl_refs - hidden:
+        primary[k] = (k, owners[k])
+        for ref in rows[k].get("visual", {}).get("refs", []):
+            if ref in hidden and rows[k]["visual"].get("combine"):
+                primary[ref] = (k, owners[k])
+    require(set(primary) == active, "主参照の欠落")
     sections = []
     for s in chapters.values():
         out = []
@@ -349,10 +684,15 @@ def compile_register(tree, doc, project):
             if code in omitted:
                 continue
             items = pages[code]
+            related = cross_refs.get(code, []).copy()
             for ref in b.get("related", []):
                 require(
-                    ref in active and owners[ref] != code, f"{code}: 関連参照が不正"
+                    ref in primary and primary[ref][1] != code,
+                    f"{code}: 関連参照が不正",
                 )
+                target = primary[ref][0]
+                if target not in related:
+                    related.append(target)
             unique(b.get("checks", []), "id")
             # A reviewed scope requires both a recorded reason and confirmed evidence.
             reviewed = isinstance(b.get("review_note"), str) and bool(
@@ -385,11 +725,20 @@ def compile_register(tree, doc, project):
                 )
                 source_map[key] = []
             confirmed = any(it["status"] == "事実" for it in items)
-            has_question = any(it["status"] == "疑問" for it in items)
+            branch_question = b.get("question", "").strip()
+            has_question = any(
+                it["status"] == "疑問"
+                and (not branch_question or it["text"].strip() == branch_question)
+                for it in items
+            )
             complete = (
                 reviewed and confirmed and all(it["status"] == "事実" for it in items)
             )
-            if not complete and not has_question:
+            if (
+                not complete
+                and not has_question
+                and (branch_question or not reviewed or not items)
+            ):
                 fields(b, "question", "purpose", "request")
                 key = "GAP-" + code
                 items.append(
@@ -406,6 +755,9 @@ def compile_register(tree, doc, project):
                 )
                 source_map[key] = []
             unique(items, "label")
+            for item in items:
+                if item["status"] == "疑問":
+                    fields(item, "purpose", "request", "checked")
             out.append(
                 {
                     "code": code,
@@ -416,7 +768,7 @@ def compile_register(tree, doc, project):
                     if confirmed
                     else "未確認",
                     "items": items,
-                    "related": b.get("related", []),
+                    "related": related,
                 }
             )
         if out:
@@ -425,6 +777,15 @@ def compile_register(tree, doc, project):
         sections and {k for refs in source_map.values() for k in refs} == active,
         "調査範囲またはIDの対応を確認",
     )
+    serialized = json.dumps(
+        [sections, omitted, meta["project_name"]], ensure_ascii=False
+    )
+    for k in internal:
+        for value in (k, rows[k].get("value", "")):
+            if len(value) >= 6:
+                require(
+                    value not in serialized, "通常版に制限項目の識別子または本文が混入"
+                )
     return (
         {
             "title": meta["project_name"],
@@ -452,20 +813,32 @@ def publish(project, register, mapping, omitted):
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
             if b.get("related"):
-                lines.append("関連する元ID　" + "、".join(b["related"]))
+                lines.append("関連する本文ID　" + "、".join(b["related"]))
             for j, it in enumerate(items, 1):
                 lines.append(
                     f"- {j}/{len(items)}　{it['status']}　{it['label']}（{it['id']}）　{it['text']}"
                 )
+                for url in it.get("source_urls", []) or (
+                    [it["url"]] if it["url"] else []
+                ):
+                    lines.append("  - 参照先　" + url)
+                visual = it["visual"]
+                for step in visual.get("steps", []):
+                    lines.append(f"  - {step['label']}　{step['text']}")
+                for label, value in zip(
+                    visual.get("labels", []), visual.get("values", [])
+                ):
+                    lines.append(f"  - {label}　{value}{visual['unit']}")
                 for name, key in [
                     ("確認の目的", "purpose"),
                     ("調査済み", "checked"),
                     ("確認資料", "request"),
                     ("出典", "source"),
                     ("該当箇所", "locator"),
+                    ("算式", "calculation"),
                     ("注記", "note"),
                 ]:
-                    if it[key]:
+                    if it.get(key):
                         lines.append("  - " + name + "　" + it[key])
     for k, v in omitted.items():
         lines.append(f"- 対象外　{k}　{v}")
