@@ -1,22 +1,26 @@
 title: 受託開発
 rule: 請負と準委任を区別し、検収、進捗、稼働時間と売上を照合する。
 checks:
-- base: '2.03'
+- id: projects-1
+  base: '2.03'
   path: 商流／契約
   question: 請負・準委任の売上構成はどうなっているか。
   purpose: 成果物の引渡しと作業時間のどちらで売上が決まるかを把握する。
   request: 案件別契約書
-- base: '2.06'
+- id: projects-2
+  base: '2.06'
   path: 売上高／検収
   question: 受注残のうち当期の検収額はいくらか。
   purpose: 受注済みの金額から今期の売上に対応する分を切り分ける。
   request: 検収書と受注台帳
-- base: '2.08'
+- id: projects-3
+  base: '2.08'
   path: 原価／人件費と外注
   question: 案件別の予定工数と実績、外注原価はいくらか。
   purpose: 工数の超過と外注単価の変化を分ける。
   request: 工数・原価台帳
-- base: '7.14'
+- id: projects-4
+  base: '7.14'
   path: 採算／追加費用
   question: 追加工数に対する請求と損失の計上額はいくらか。
   purpose: 追加作業のうち自社負担となる原価を調べる。

@@ -1,66 +1,78 @@
 title: 製造
 rule: 製品・契約ごとに計上対象数量と単価を照合する。受託加工と部材込みの販売を分ける。
 checks:
-- base: '2.03'
+- id: manufacturing-1
+  base: '2.03'
   path: 販売経路
-  question: 製品別の発注者、請求先、最終需要家は誰か。
+  question: 製品別の発注者、請求先、最終需要家は誰か。請求先別と最終需要家別で売上構成比と限界利益構成比はそれぞれどう違うか。
   purpose: 商流の違いによる顧客集中の二重計上を防ぐ。
-  request: 受注・請求明細と納入先台帳
-- base: '2.06'
+  request: 受注・請求明細、納入先台帳、品番別の限界利益と全体合計
+- id: manufacturing-2
+  base: '2.06'
   path: 数量の対応
   question: 品番と単位を揃えると、受注、生産、出荷、検収、売上計上の数量差はいくらか。
   purpose: 期ずれと失注を区別する。
   request: 受注残、出荷・検収明細、売上元帳
-- base: '2.07'
+- id: manufacturing-3
+  base: '2.07'
   path: 価格改定
   question: 同一仕様の部材価格の変化は何月の納入単価に反映されたか。
   purpose: 原価上昇から転嫁までの期間を測る。
   request: 見積履歴、単価合意書、仕入伝票
-- base: '2.08'
+- id: manufacturing-4
+  base: '2.08'
   path: 製品別採算
   question: 材料・外注・不良損をどの範囲で製品に負担させたか。
   purpose: 実績原価と計画上の限界利益を区別する。
   request: 品番別原価表、材料明細、差異表
-- base: '6.04'
+- id: manufacturing-5
+  base: '6.04'
   path: 生産制約
   question: 工程別に投入数、良品数、稼働時間はどう変わったか。
   purpose: 受注不足と供給能力の制約を区別する。
   request: 工程日報、稼働記録、品質台帳
-- base: '7.10'
+- id: manufacturing-6
+  base: '7.10'
   path: 資金拘束
   question: 部材の支払いから検収後の入金まで何日か。
   purpose: 仕掛品や専用部材に残る資金を把握する。
   request: 在庫年齢表、入出金明細、支給材の契約
   lens: B8
-- base: '4.05'
+- id: manufacturing-7
+  base: '4.05'
   path: 後継受注
-  question: 次機種の採否と確定数量はどこまで決まったか。
+  question: 後継案件ごとに見積もり、内示、確定発注、量産開始のどこまで進み、各段階の数量と限界利益はいくらか。
   purpose: 内示と確定受注を分ける。
   request: 採用通知、注文書、内示履歴
-- base: '2.07'
+- id: manufacturing-8
+  base: '2.07'
   path: 加工と製品販売
   question: 支給材の有償・無償別に材料代と加工料をいくら計上したか。
   purpose: 材料代込みの販売と加工料を分ける。
   request: 支給契約、単価表、仕訳
-- base: '6.06'
+- id: manufacturing-9
+  base: '6.06'
   path: 部材の代替
   question: 代替調達に再認定を要する部材と所要日数は何か。
   purpose: 供給停止の範囲を確かめる。
   request: 認定一覧、納期実績
-- base: '3.05'
+- id: manufacturing-10
+  base: '3.05'
   lens: B7
   path: 安全と保証
   question: 製品ごとの安全基準、保証責任、回収費の負担はどう決まるか。
   purpose: 法令上の責任と契約上の分担を分ける。
   request: 認証記録、品質協定、返品明細
-- base: '2.11'
+- id: manufacturing-11
+  base: '2.11'
   path: 終売と後継品の採算
   question: 終売品の限界利益を後継品の確定受注でいくら補えるか。
   purpose: 計画数量と受注残を区別し、回収できなくなる固定費を調べる。
   request: 製品別限界利益、確定注文、受注残、固定費明細
-- base: '7.10'
+- id: manufacturing-12
+  base: '7.10'
   path: 専用部材の残高
-  question: 生産終了時の専用部材の数量と評価額はいくらで、誰が買い取りや廃棄の費用を負担するか。
+  question: 生産終了時の専用部材の残高のうち転用可能分と顧客買取分はいくらか。残る部材の評価減と廃棄費は誰が負担するか。
   purpose: 流用できない在庫の損失と顧客から回収できる額を分ける。
-  request: 品番別在庫、終売合意書、買取条件、廃棄記録
+  request: 品番別在庫、転用・買取合意、評価減明細、廃棄記録
   lens: B8

@@ -63,7 +63,9 @@ def design(project, template, title, as_of, models=(), event=None):
     lenses = unique(guide["lenses"], "code")
     assigned = []
     for code, lens in lenses.items():
-        fields(lens, "title", "question", "boundary")
+        fields(lens, "title", "question", "boundary", "output")
+        require(lens["anchors"] and set(lens["anchors"]) <= set(lens["primary"]),
+                f"{code} の照合候補が観点外")
         require(code.startswith(("C", "B")), "観点の区分が不正")
         scope = "company" if code.startswith("C") else "business"
         require(lens["primary"] and all(
@@ -87,15 +89,16 @@ def design(project, template, title, as_of, models=(), event=None):
         model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
         fields(model, "title", "rule")
         unique(model["checks"], "path")
-        for i, check in enumerate(model["checks"], 1):
+        unique(model["checks"], "id")
+        for check in model["checks"]:
             require(check["base"] in all_rows, "モデルの照合先が不正")
             lens = check.setdefault("lens", owner[check["base"]])
             require(lens in lenses and lens.startswith("B"), f"{name} の事業観点が不正")
             require(check["base"] in lenses[lens]["primary"] + lenses[lens]["related"],
                     f"{name} の照合先が観点にない")
-            check["id"] = f"{name}-{i}"
+            require(check["id"].startswith(name + "-"), "事業モデルのIDを確認")
         details.append(dict(model, id=name))
-    events = load_yaml(event) if event else {"branches": []}
+    events = load_yaml(event) if event else {"title": "個別事象", "branches": []}
     if event:
         fields(events, "title")
         require(set(events) <= {"code", "title", "branches"}, "事象は定義のみ指定")
@@ -105,10 +108,13 @@ def design(project, template, title, as_of, models=(), event=None):
         for b in events["branches"]:
             fields(b, "title", "group")
             require(set(b) <= {"code", "title", "group", "question", "purpose", "request",
-                               "cross_checks", "models", "transaction"}, "設計には事象の定義だけを指定")
+                               "cross_checks", "models", "transaction", "targets", "perspectives"}, "設計には事象の定義だけを指定")
             for key, allowed in (("cross_checks", all_rows), ("models", models)):
                 links = b.get(key, [])
-                require(isinstance(links, list) and all(k in allowed for k in links),
+                require(isinstance(links, list) and all(
+                        isinstance(k, str) and (k in allowed or (
+                            key == "cross_checks" and re.fullmatch(r"[A-Za-z][\w-]*/[\w.-]+", k)))
+                        for k in links),
                         f"{b['code']} の照合先が不正")
             require(type(b.get("transaction", False)) is bool, "取引の有無は真偽値")
             require(b.get("cross_checks"), "照合先を指定")
@@ -142,10 +148,10 @@ def init(project, template, title, as_of, models=()):
         for name in models:
             require(name in MODELS, "事業モデルが不正")
             model = load_yaml(TEMPLATES.parent / "business-models" / (name + ".yaml"))
-            for i, check in enumerate(model["checks"], 1):
+            for check in model["checks"]:
                 branch = by_code[check["base"]]
                 branch.setdefault("checks", []).append(dict(
-                    id=f"{name}-{i}", label=model["title"] + " " + check["path"],
+                    id=check["id"], label=model["title"] + " " + check["path"],
                     question=check["question"], request=check["request"],
                     purpose=check.get("purpose", branch["purpose"]), checked="未調査", refs=[]))
     save_new(project, doc, title, as_of, "models" if models else None)
@@ -1001,6 +1007,8 @@ def compile_register(tree, doc, project, *, initializing=False, deferred_reasons
                        if separate else {}),
                     **({"applicability": b["applicability"]} if b.get("applicability") else {}),
                     **({"checks": results} if results else {}),
+                    **({"group": b["group"], "links": b["links"], "perspectives": b["perspectives"]}
+                       if "links" in b and tree.get("design_digest") else {}),
                     "evidence_audit": audit_questions(b, rows, active, separate, state, owners),
                     "coverage": state,
                     "items": items,
@@ -1079,6 +1087,10 @@ def publish(project, register, mapping, omitted):
         for b in s["branches"]:
             items = b["items"]
             lines.append(f"### {b['code']} {b['title']}　{b['coverage']}")
+            if "links" in b:
+                lines.append("- 事象　" + b["group"])
+                lines.append("- 観点　" + ("、".join(b["perspectives"]) or "未指定"))
+                lines.append("- 照合先　" + "、".join(k+" "+v for k, v in b["links"].items()))
             for entry in b["evidence_audit"]:
                 lines.append(f'- {entry["key"]}　根拠の照合　{entry["status"]}')
                 for key, label in (("other_branch", "旧回答の他分類参照・要照合"), ("candidates", "直接根拠を未指定の参考候補"), ("missing_subject", "対象ID未記録"), ("missing_dimensions", "属性未記録")):
@@ -1154,6 +1166,7 @@ if __name__ == "__main__":
     parser.add_argument("--model", action="append", choices=MODELS, default=[])
     parser.add_argument("--event", type=Path, help="固有事象の定義")
     parser.add_argument("--design-only", action="store_true", help="全社・事業・事象を別々に保存")
+    parser.add_argument("--outline", action="store_true", help="台帳を作らず設計案を標準出力に表示")
     parser.add_argument("--from-design", action="store_true", help="採用した問いを新規台帳に展開")
     parser.add_argument("--snapshot", action="store_true", help="分類前の台帳を記録")
     parser.add_argument("--handoff", action="store_true", help="引き渡し前の照合")
@@ -1170,9 +1183,23 @@ if __name__ == "__main__":
     if args.model and not args.init:
         parser.error("--model は初期化時のみ指定可能")
     p = args.project
+    if args.outline:
+        if args.init or args.from_design or args.handoff or args.snapshot:
+            parser.error("--outline は単独で実行")
+        tree, _ = subjects(p / "design")
+        if "outline" not in tree:
+            parser.error("新しい設計テンプレートで別の場所に候補を生成してください")
+        print(tree["outline"], end="")
+        raise SystemExit(0)
     if args.from_design:
         planned, as_of = subjects(p / "design")
+        report = planned.pop("outline", None)
+        path = p / "design/outline.md"
+        if report and path.exists():
+            require(path.read_text(encoding="utf-8") == report, "設計案が既にあります。別の場所で作成してください")
         save_new(p, planned, planned["title"], as_of, "design")
+        if report and not path.exists():
+            path.write_text(report, encoding="utf-8")
     if args.init:
         require(args.title and args.as_of, "--title と --as-of が必要")
         if args.design_only:
