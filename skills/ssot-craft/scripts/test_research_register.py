@@ -256,7 +256,7 @@ branches:
         self.assertEqual([m["id"] for m in biz["models"]], ["sms"])
         codes = [b["code"] for d in [co, biz] for s in d["sections"] for b in s["branches"]]
         self.assertEqual(len(codes), len(set(codes)))
-        self.assertEqual(len(codes), 85)
+        self.assertEqual(len(codes), 94)
         self.assertNotIn("2.06", [b["code"] for s in co["sections"] for b in s["branches"]])
         self.assertFalse((self.p / "ssot/facts.yaml").exists())
         self.assertFalse((self.p / "views").exists())

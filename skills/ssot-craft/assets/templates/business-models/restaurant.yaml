@@ -1,65 +1,77 @@
 title: 店内飲食
 rule: 店舗・営業日・時間帯別に来店客数と一人当たり売上を照合する。会計件数と人数を混ぜない。
 checks:
-- base: '2.06'
+- id: restaurant-1
+  base: '2.06'
   path: 店舗の増減
   question: 既存、新規、閉鎖、休業の各店舗が売上の増減にいくら寄与したか。
   purpose: 既存店の変化を出退店から分ける。
   request: 店舗マスター、営業日報、日別売上
-- base: '2.07'
+- id: restaurant-2
+  base: '2.07'
   path: 客数と単価
   question: 時間帯別の来店人数と値引後の客単価はいくらか。
   purpose: 価格と客数の変化を区別する。
   request: 客数付きPOS明細、値引記録
-- base: '2.08'
+- id: restaurant-3
+  base: '2.08'
   path: 食材原価
   question: 期首在庫、仕入、移動、期末在庫から求めた消費額と標準使用額の差はいくらか。
   purpose: 値上がりと廃棄・歩留まりの影響を分ける。
   request: 棚卸表、レシピ、廃棄記録
-- base: '2.11'
+- id: restaurant-4
+  base: '2.11'
   path: 店舗損益
   question: 食材費、人件費、賃料を引いた後、本部費を配賦する前の店別利益はいくらか。
   purpose: 店の採算と本部費負担を分ける。
   request: 店別月次損益、賃貸借契約、配賦表
-- base: '6.07'
+- id: restaurant-5
+  base: '6.07'
   path: 接客能力
   question: 時間帯別の利用席数、回転数、延べ労働時間はどう動いたか。
   purpose: 満席による機会損失と人員不足を見分ける。
   request: 来店・退店記録、席数、勤怠表
-- base: '7.15'
+- id: restaurant-6
+  base: '7.15'
   path: 投資の回収
   question: 出店時の内装・保証金と退店時の返還額・原状回復費はいくらか。
   purpose: 営業損益からは分からない支出を把握する。
   request: 出退店精算書、敷金台帳、工事明細
   lens: B8
-- base: '2.04'
+- id: restaurant-7
+  base: '2.04'
   path: 施設への依存
   question: 施設運営者別の売上と未精算残高はいくらか。
   purpose: 来店客と精算相手を区別する。
   request: 出店契約、施設別精算書
   lens: B1
-- base: '2.14'
+- id: restaurant-8
+  base: '2.14'
   path: 既存拠点の増減
-  question: 両期間を通じて営業した同じ拠点の売上と客数はどう動いたか。
+  question: 同月に両期を通じて営業した店舗の売上差は客数と客単価でどう説明できるか。新店、閉店、移転・休業の差額はいくらか。
   purpose: 開閉店や改装の影響を分ける。
   request: 開閉店日、休業日、日別実績
-- base: '3.05'
+- id: restaurant-9
+  base: '3.05'
   lens: B7
   path: 衛生管理
   question: 各拠点に必要な許可と衛生管理の実施状況はどうか。
   purpose: 休業や回収の範囲を確かめる。
   request: 許可証、衛生管理記録、回収履歴
-- base: '2.03'
+- id: restaurant-10
+  base: '2.03'
   path: 予約経路
   question: 予約経路と直接来店の人数、手数料はそれぞれいくらか。
   purpose: 利用者数と予約件数を区別する。
   request: 予約台帳、精算書
-- base: '4.04'
+- id: restaurant-11
+  base: '4.04'
   path: 商圏内の競合
   question: 同じ時間帯と価格帯で近隣の店と何が違うか。
   purpose: 比較対象を揃える。
   request: メニュー、営業時間、来店調査
-- base: '2.12'
+- id: restaurant-12
+  base: '2.12'
   path: 賃借拠点の契約継続
   question: 拠点ごとに転貸、名義変更、支配権変更には誰の承諾が必要で、どこまで取得したか。
   purpose: 一部の契約の確認結果を全拠点に広げず、営業の継続条件を調べる。
