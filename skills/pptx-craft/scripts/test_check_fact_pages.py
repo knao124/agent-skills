@@ -97,6 +97,17 @@ class PageAudit(unittest.TestCase):
             self.assertEqual({x["page"] for x in pdf[0].get_links()}, {1, 2, 4})
             self.assertEqual({x["page"] for x in pdf[3].get_links()}, {1, 4})
 
+    def test_unresearched(self):
+        data = sample()
+        branch = data["sections"][0]["branches"][0]
+        branch["coverage"] = "未調査"
+        branch["items"] = [dict(branch["items"][1], checked="未調査")]
+        self.source.write_text(json.dumps(data), encoding="utf8")
+        build_fact_deck(self.source, self.stem)
+        verify(self.source, self.stem)
+        with fitz.open(self.stem.with_suffix(".pdf")) as pdf:
+            self.assertIn("未調査", pdf.get_toc()[1][1])
+
     def test_bad_chart(self):
         data = sample()
         data["sections"][0]["branches"][0]["items"][0]["visual"]["values"][1] = 62
