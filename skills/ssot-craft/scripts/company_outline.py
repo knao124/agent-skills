@@ -33,6 +33,17 @@ def outline(company, business, events, plan, sections, omitted):
         lines.append("  - " + name)
     if not events["branches"]:
         lines.append("  - 採用なし")
+    pending = defaultdict(list)
+    for key, entry in omitted.items():
+        if entry["reason"] == "採否の理由が未記録":
+            owner, ref = key.split("/", 1)
+            pending[owner].append(ref)
+    if pending:
+        lines += ["", "## 未決の選択",
+                  "採否の理由が未記録。下記の候補と見出しは未調査件数に含めない。"
+                  "重要な差に対応する問いが別にあるか、対象外・保留・見送りの根拠があるかを確認する。"]
+        for owner, refs in pending.items():
+            lines.append(f'- {owner}　' + "、".join(refs))
     if segments:
         lines += ["", "## 報告区分から事業への対応"]
         for name in segments:

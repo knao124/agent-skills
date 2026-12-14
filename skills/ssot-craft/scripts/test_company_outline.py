@@ -36,6 +36,8 @@ class CompanyOutline(unittest.TestCase):
         output = subprocess.check_output(cmd, text=True)
         self.assertFalse((self.project/"ssot").exists())
         self.assertIn("未整理部門 → 未対応", output)
+        self.assertIn("未決の選択", output)
+        self.assertIn("7.17", output.split("## 未決の選択")[1].split("## 報告区分")[0])
         self.assertIn("預り金", output)
         self.assertIn("7.07 営業・投資・財務", output)
         self.assertIn("7.14 利益の反復性", output)
