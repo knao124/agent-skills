@@ -191,6 +191,14 @@ def subjects(folder):
     company_codes = {k for lens in company["lenses"] for k in lens["primary"]}
     with_outline = any("output" in lens for lens in company["lenses"])
     by_target = {s["code"]: [q for b in s["branches"] for q in b["checks"]] for s in sections}
+    if with_outline:
+        # Requests are often exported without the section heading.
+        from collections import Counter
+        repeated = Counter(q["question"] for key in by_target if key != "C" for q in by_target[key])
+        for unit in units:
+            for q in by_target[unit["id"]]:
+                if repeated[q["question"]] > 1:
+                    q["request"] = f'{unit["title"]}について、{q["request"]}（合算資料は対象範囲を明示）'
     for event in events["branches"]:
         linked = [
             u["id"] for u in units if not event.get("models") or u.get("model") in event["models"]

@@ -60,6 +60,9 @@ class CompanyOutline(unittest.TestCase):
         for k in ["east","west"]:
             self.assertIn(k+"/lease-5",tree["outline"])
         self.assertIn("照合先　運転資本", tree["outline"])
+        for section in tree["sections"][1:]:
+            for item in section["branches"][0]["checks"]:
+                self.assertTrue(item["request"].startswith(section["title"] + "について、"))
         self.plan["businesses"][0]["segments"] = ["存在しない部門"]
         self.save()
         with self.assertRaisesRegex(ValueError, "報告区分"):
