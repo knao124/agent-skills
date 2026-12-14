@@ -75,6 +75,25 @@ class CompanyScope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "deli-6"):
             self.result()
 
+    def test_applicability_and_review_reasons(self):
+        from company_scope import subjects
+        from research_register import save_new, publish
+
+        design(*self.args)
+        folder = self.root / "design"
+        scope = dict(project="架空", as_of="2026-01-01", company=["9.11"], businesses=[])
+        (folder / "scope.yaml").write_text(yaml.safe_dump(scope))
+        tree, as_of = subjects(folder)
+        save_new(self.root, tree, tree["title"], as_of, "design")
+        self.load()
+        result = compile_register(self.tree, self.doc, self.root, deferred_reasons={"C/7.17": "対象月を照会中"})
+        publish(self.root, *result)
+        self.assertEqual(self.tree["deferred"]["C/7.17"]["reason"], "採否の理由が未記録")
+        self.assertEqual(branch(result[0], "C.C9")["checks"][0]["applicability"], "上場会社の場合")
+        text = (self.root / "views/coverage.md").read_text()
+        self.assertIn("上場会社の場合", text)
+        self.assertIn("対象月を照会中", text)
+
     def test_two_units_one_model(self):
         from company_scope import subjects
         from research_register import save_new

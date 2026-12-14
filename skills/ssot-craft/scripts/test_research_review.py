@@ -47,6 +47,26 @@ class TestReview(unittest.TestCase):
     def check(self):
         return check_review(self.tree, self.doc, self.old, self.frozen, self.review)
 
+    def test_unexplained_deferral_blocks_handoff_only(self):
+        row = {"status": "判断保留"}
+        self.tree["deferred"] = {"C/7.17": row}
+        for reason in ("", " 採否の理由が未記録 ", "   "):
+            row["reason"] = reason
+            self.review["revision"] = self.check()["revision"]
+            self.assertIn("採否の理由が未記録 C/7.17", self.check()["issues"])
+        self.review["deferred_reasons"] = {"C/7.17": "返済予定表の対象期間を確認中"}
+        self.review["revision"] = self.check()["revision"]
+        self.assertFalse(self.check()["issues"])
+        self.assertEqual(self.check()["deferred_reasons"], self.review["deferred_reasons"])
+        for bad in ({"C/7.17": "  "}, {"C/7.18": "対象が違う"}, []):
+            self.review["deferred_reasons"] = bad
+            self.review["revision"] = self.check()["revision"]
+            self.assertTrue(self.check()["issues"])
+        self.review.pop("deferred_reasons")
+        row["reason"] = "決算日変更後の対象期間を照会中"
+        self.review["revision"] = self.check()["revision"]
+        self.assertFalse(self.check()["issues"])
+
     def test_retained_unselected(self):
         r = self.check()
         self.assertFalse(r["issues"])

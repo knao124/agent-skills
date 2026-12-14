@@ -496,6 +496,21 @@ sections:
     code: '7.16'
     group: 投資と資本効率
     checked: 未調査
+  - code: '7.17'
+    title: 月次の資金繰り
+    question: 各月の使用可能な現預金はいくらで、いつ必要残高を下回るか。
+    purpose: 年間の黒字や期末残高では見えない支払日の不足額と手当ての期限を把握する。
+    request: 月次資金繰り表、支払日別の入出金、残高証明、返済予定表、融資実行記録
+    group: 支払能力
+    checked: 未調査
+  - code: '7.18'
+    title: 税務調査と納付
+    applicability: 税務調査や係争がある場合
+    question: どの期間に何を指摘され、見積額、確定した税額、納付額と期限はそれぞれどうなったか。
+    purpose: 会社の試算と確定した資金流出を区別する。
+    request: 調査結果の通知、申告書、更正通知、納付記録
+    group: 支払能力
+    checked: 未調査
 - code: '8'
   title: 株式・株主
   branches:
@@ -629,4 +644,19 @@ sections:
     request: 事故記録、保険証券、復旧試験、電力・用水実績
     code: '9.10'
     group: 情報管理と事業継続
+    checked: 未調査
+  - code: '9.11'
+    title: 上場維持と提出期限
+    applicability: 上場会社の場合
+    question: 取引所の通知や開示に記載された事由、対応期限、提出状況は何か。
+    purpose: 決算の延期と取引所が決定した措置を区別する。
+    request: 取引所の公表資料、提出期限の変更通知、提出履歴
+    group: 開示と監査
+    checked: 未調査
+  - code: '9.12'
+    title: 継続企業の前提
+    question: 継続企業の前提について、会社の評価と監査人の報告にはそれぞれ何が記載されているか。
+    purpose: 開示内容と資金調達策の実行状況を分けて点検する。
+    request: 財務諸表の注記、監査報告書、資金計画と実行記録
+    group: 開示と監査
     checked: 未調査

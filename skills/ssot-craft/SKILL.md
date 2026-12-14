@@ -14,7 +14,7 @@ license: MIT
 
 最初に[調査資料を渡す前の点検](references/research-handoff.md)を読み、旧台帳を保存する。収集担当はツリーへの割り当て前に `scripts/research_register.py PROJECT --snapshot` を実行する。設計担当は未採用の記録も含めて反証と調査漏れを点検する。Web版を含め、途中版を見せる前に自分で点検し、未実施の作業と未照合件数を明記する。
 
-完成版を渡す前に、独立レビューの結果を記録し、`scripts/research_register.py PROJECT --handoff --previous OLD/facts.yaml` を実行する。旧台帳のない新規案件のみ --previous を省く。検査が通るまでは途中版とする。未回答の問いは残してよい。調査の充足度と設計の点検結果は別々に報告する。
+完成版を渡す前に、独立レビューの結果を記録し、`scripts/research_register.py PROJECT --handoff --previous OLD/facts.yaml` を実行する。旧台帳のない新規案件のみ --previous を省く。検査が通るまでは途中版とする。未回答の問いは残してよい。未採用の候補には理由を残し、原資料の重要事項から調査漏れを逆引きする。調査の充足度と設計の点検結果は別々に報告する。
 
 調査ツリーを設計・改訂する前と、回答状況を判定する前に[調査の設計原則](references/research-principles.md)を読む。並列項目の区切り方を決め、[境界事例27件](references/research-cases.md)から該当する例を選んで試す。資料の未入手、記載なし、不存在の確認を区別する。[問いごとの判定記録](references/coverage.md#問いごとの判定記録)を残し、未採用の反証も確認してから資料に渡す。
 

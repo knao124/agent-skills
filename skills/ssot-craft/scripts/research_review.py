@@ -42,6 +42,20 @@ def check_review(tree, doc, previous, frozen, review):
     def issue(message):
         issues.append(message)
 
+    undecided = [
+        key for key, row in tree.get("deferred", {}).items()
+        if not written(row, "reason") or row["reason"].strip() == "採否の理由が未記録"
+    ]
+    reasons = review.get("deferred_reasons", {})
+    if not isinstance(reasons, dict):
+        issue("deferred_reasons は候補IDと理由の対応で指定")
+        reasons = {}
+    for key in reasons:
+        if key not in undecided or not written(reasons, key) or reasons[key].strip() == "採否の理由が未記録":
+            issue(f"補足理由の対象または記載が不正 {key}")
+    remaining = [key for key in undecided if key not in reasons]
+    if remaining:
+        issue("採否の理由が未記録 " + "、".join(remaining))
     if tree.get("scoped"):
         from company_scope import signature
         if tree.get("question_digest") != digest(signature(tree)):
@@ -102,6 +116,7 @@ def check_review(tree, doc, previous, frozen, review):
         issue("レビュー対象の版が未確定または変更済み")
     return {
         "revision": stamp,
+        "deferred_reasons": reasons,
         "issues": issues,
         "migration": migration,
         "counts": {
