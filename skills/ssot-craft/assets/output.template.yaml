@@ -1,0 +1,66 @@
+# 未記入のひな形。nullは選択や記入が必要な欄。ルート分類のparent_idだけはnullのままにできる。
+# 例の配列要素は必要数に合わせて増減し、条件付き必須項目は型定義と記入例で確認する。
+schema_version: '1.0'
+kind: research.output
+example: false
+id: null
+revision: null
+access: null
+input_id: null
+input_revision: null
+state: null
+files: []
+checks:
+  - item: null
+    result: null
+    detail: null
+remaining: []
+data:
+  id: null
+  revision: null
+  analysis: null
+  as_of: null
+  scope: null
+  sources:
+    - id: null
+      title: null
+      revision: null
+      locator: null
+      access: null
+  branches:
+    - id: null
+      tree: null
+      parent_id: null
+      label: null
+      granularity_level: null
+      axis: null
+      grain: null
+      stop_when: null
+  facts:
+    - id: null
+      status: null
+      subject: null
+      metric: null
+      period: null
+      definition: null
+      value: null
+      access: null
+      source_ids: []
+      notes: []
+  questions:
+    - id: null
+      branch_id: null
+      label: null
+      question: null
+      granularity_level: null
+      period: null
+      purpose: null
+      coverage: null
+      checked: null
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+  reading_order:
+    - null
+  highlights: []

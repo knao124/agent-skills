@@ -35,20 +35,6 @@ python3 scripts/render_fact_deck.py --input /path/register.json --out /path/stem
 3. 見出しだけで済むページは、根拠の抜粋、比較対象、適用条件を調べ直す。根拠を増やせないときはその限界を明記し、別の問いと混ぜない。出典、日付、IDの繰り返しで紙面を埋めない。
 4. 未検証の説明は発言者に帰属させる。疑問では、回答でどの集計や判断が変わるか、何を確認済みか、どの記録をどう照合すれば解決するかを示す。空の補足欄は設けない。
 
-### 架空の物流会社で再現する
-
-2スキルを隣り合わせに置き、pptx-craft から実行する。PyYAMLも必要。初回は新しいディレクトリを指定する。次回からは生成した台帳と調査ツリーを修正して2行目から実行する。
-
-```sh
-python3 ../ssot-craft/scripts/fact_demo.py /tmp/fact-example
-python3 ../ssot-craft/scripts/research_register.py /tmp/fact-example
-python3 scripts/render_fact_deck.py --input /tmp/fact-example/views/register.json --out /tmp/fact-example/views/book
-python3 scripts/check_fact_pages.py /tmp/fact-example/views/register.json /tmp/fact-example/views/book
-python3 scripts/pptx_lint.py /tmp/fact-example/views/book.pptx --audience internal --pdf /tmp/fact-example/views/book.pdf --allowed-fonts "NotoSansJP,Noto Sans JP"
-```
-
-入力、ページ対応表、スライド、PDF、Markdownの整合と、初見の人に伝わるかを分けて判定する。出力後に担当者以外が全ページを画像で読み、どの事実を何と照合できるか、見出しを隠しても図から関係が分かるか、削除しても失う情報のないページがないかを点検する。資料を直したら元台帳から再生成する。
-
 ## 入力JSONスキーマ
 
 ```json

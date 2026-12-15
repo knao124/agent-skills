@@ -1,0 +1,17 @@
+{
+  "skill_name": "explanation-deck",
+  "evals": [
+    {
+      "id": "contract-1",
+      "prompt": "この原稿で取締役会向けの説明スライドを作って。",
+      "expected_output": "ページごとに主張、根拠、留保を対応させ、承認済みの文言を照合する。",
+      "files": []
+    },
+    {
+      "id": "contract-2",
+      "prompt": "意思決定者に初めて説明する資料にして。グラフの順番は合意どおりに。",
+      "expected_output": "前提の初出を先にし、系列と表示値を固定する。",
+      "files": []
+    }
+  ]
+}

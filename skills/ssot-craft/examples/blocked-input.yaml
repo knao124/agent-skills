@@ -1,0 +1,11 @@
+# 架空の記入例。ファイル名、検査結果、採用の記録も例示であり、実際の納品や承認を示さない。
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: research.input
+id: Pending1
+unresolved:
+  received: この年報の内容を調べたい。
+  missing:
+    - 原資料の版が不明。

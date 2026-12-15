@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Layer-1 mechanical linter for PPTX slide decks (pptx-craft).
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml", "jsonschema", "python-pptx>=1.0", "pymupdf>=1.24,<2", "pillow", "fonttools"]
+# ///
+"""Layer-1 mechanical linter for PPTX slide decks.
 
 Design principles:
   - FAIL: objective defects that must be fixed before review (draft remnants,
@@ -33,7 +37,7 @@ from typing import Any
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE_TYPE
-from pptx.enum.text import MSO_ANCHOR
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 
@@ -520,6 +524,7 @@ def lint_pptx(
     max_chars: int = 750,
     max_bullet_chars: int = 160,
     max_accent_colors: int = 5,
+    deck_type: str = "general",
 ) -> list[Issue]:
     prs = Presentation(path)
     slide_w = int(prs.slide_width)
@@ -535,6 +540,11 @@ def lint_pptx(
     reading_blocks: list[ReadingBlock] = []
 
     for s_idx, slide in enumerate(prs.slides, start=1):
+        # Ignore navigation numbers only on a tree with real internal jumps.
+        is_tree = deck_type == 'understanding' and any(
+            sh.name == 'toc-jump' and sh._element.xpath('.//a:hlinkClick[@action="ppaction://hlinksldjump"]')
+            for sh in slide.shapes
+        )
         slide_texts: list[str] = []
         accent_colors: set[str] = set()
         text_boxes: list[tuple[int, int, int, int, str]] = []
@@ -655,9 +665,11 @@ def lint_pptx(
                     and slide_h * 0.05 <= top <= slide_h * 0.22
                     and width >= slide_w * 0.55
                 )
-                if not SOURCE_RE.match(txt):
+                nav = is_tree and (sh.name == 'toc-jump' or ' → ' in txt or
+                                   re.match(r'^事実 [0-9]+  未検証|^収録範囲|^p\.\d+', txt))
+                if not nav and not SOURCE_RE.match(txt):
                     heading = sh == title or (top is not None and top <= slide_h * 0.22)
-                    reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, txt, heading))
+                    reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, txt, heading or (deck_type != 'general' and not is_tree)))
                 if check_actions:
                     if is_lead:
                         lead_warnings.extend(action_warnings(action_text(sh.text_frame), actor, 'リード文・見出し', s_idx))
@@ -724,7 +736,13 @@ def lint_pptx(
                     # Only track non-background, reasonably sized textboxes for overlap
                     if width < slide_w * 0.92 and height < slide_h * 0.85 and len(txt) >= 2:
                         text_boxes.append((left, top, width, height, txt))
-                        left_edges.append(left)
+                        # Value labels follow the data point. Right/center aligned
+                        # labels do not share a left margin with body text.
+                        if deck_type == 'general' or (
+                            sh.text_frame.paragraphs[0].alignment in (None, PP_ALIGN.LEFT)
+                            and not re.fullmatch(r'[+−△–—.,%0-9-]+', txt)
+                        ):
+                            left_edges.append(left)
 
             # Table checks (L1-04, L1-02, L1-09)
             if getattr(sh, 'has_table', False):
@@ -1247,6 +1265,10 @@ def run_selftest() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description='Layer-1 mechanical linter for PPTX decks.')
     ap.add_argument('pptx', nargs='?', help='Path to .pptx file')
+    ap.add_argument('--deck-type', choices=['general','understanding','explanation'], default='general')
+    ap.add_argument('--input', help='Input YAML with approved_pages')
+    ap.add_argument('--output', help='Output YAML for the rendered deck')
+    ap.add_argument('--assets', help='Directory with catalog.yaml and source PDFs')
     ap.add_argument('--audience', choices=['internal', 'external'], default='internal')
     ap.add_argument('--external-names', default='', help='Comma-separated counterparty names to check honorifics')
     ap.add_argument('--approved-copy', help='JSON list of approved page, title and lead values')
@@ -1269,12 +1291,30 @@ def main() -> int:
     issues = lint_pptx(
         args.pptx,
         audience=args.audience,
+        deck_type=args.deck_type,
         external_names=names,
         actors=args.actors.split(','),
         max_chars=args.max_chars,
         max_bullet_chars=args.max_bullet_chars,
         max_accent_colors=args.max_colors,
     )
+    prs = Presentation(args.pptx)
+    stamp = prs.core_properties.comments or ''
+    if stamp.startswith('deck-v1:') or args.input or args.output:
+        from contract import digest, fingerprint
+        from pathlib import Path
+        from validate import load_pair
+        if not stamp.endswith(':' + fingerprint(prs)):
+            issues.append(Issue('FAIL', 'L1-14', 0, '生成後に本文・図表・位置が変更されました'))
+        if args.input or args.output:
+            if not (args.input and args.output):
+                ap.error('--input と --output を一緒に指定してください')
+            try:
+                _, doc = load_pair(Path(args.input), Path(args.output), True, Path(args.assets) if args.assets else None)
+                if not stamp.startswith('deck-v1:' + digest(doc['data']['pages']) + ':'):
+                    raise ValueError('承認時の原稿とPPTXが一致しません')
+            except (ValueError, KeyError, OSError) as exc:
+                issues.append(Issue('FAIL', 'L1-14', 0, str(exc)))
     if args.approved_copy is not None:
         try:
             with open(args.approved_copy, encoding='utf-8') as source:

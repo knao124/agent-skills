@@ -1,0 +1,14 @@
+[
+  {
+    "query": "私のメモを基に、経営陣向けの話す順番と反論を考えたい。",
+    "should_trigger": true
+  },
+  {
+    "query": "委員会に話す案から増収の断定を取り下げたい。",
+    "should_trigger": true
+  },
+  {
+    "query": "この確定原稿のフォントだけ整えて。",
+    "should_trigger": false
+  }
+]

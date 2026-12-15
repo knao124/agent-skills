@@ -1,0 +1,105 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: understanding.output
+id: U1
+input_id: IN2
+input_revision: r1
+state: 完了
+data:
+  pages:
+  - page: 1
+    role: 目次
+    branch_id: B1
+    title: 国内SMSの配信数
+    message: 総数を確認できた。認証用の内訳は未確認。
+    bullets: []
+    visual:
+      type: ツリー
+      reason: 確認済みの項目と未解決の問いを同じ分類で選べる。
+    caveats: []
+    links:
+    - label: 総通数の推移
+      page: 2
+    - label: 認証用の増減
+      page: 4
+  - page: 2
+    role: 事実
+    branch_id: B1
+    title: 総通数の推移
+    message: 国内SMSの配信数は前年同期より20％増えた。
+    bullets:
+    - 2024年上期は100万通、2025年上期は120万通。
+    visual:
+      type: 複合
+      reason: 棒の高さで両期の総数を比べ、原文の注記で集計の範囲を示す。
+      series:
+      - F1
+      - F2
+      source_id: S9
+      excerpt: 取消分を含む。請求対象の通数は別集計。
+      display_values:
+      - 100万通
+      - 120万通
+    caveats:
+    - 取消分を含む。
+    question_ids:
+    - Q1
+    fact_ids:
+    - F1
+    - F2
+    - F3
+    badge: 事実
+    position: 1/1
+  - page: 3
+    role: 目次
+    branch_id: B2
+    title: 認証用途
+    message: 認証用の内訳は分からない。
+    bullets: []
+    visual:
+      type: ツリー
+      reason: 確認済みの項目と未解決の問いを同じ分類で選べる。
+    caveats: []
+    links:
+    - label: 認証用の増減
+      page: 4
+  - page: 4
+    role: 疑問
+    branch_id: B2
+    title: 認証用の増減
+    message: 国内SMSの増加20万通のうち、認証用は何通増減したか。
+    bullets:
+    - 認証手段の変更が影響する範囲を確かめる。
+    - 年報第2版の8〜9ページで総通数と取消分の扱いを確認した。用途別の記載はない。
+    - 両期の認証用とその他の用途別通数。取消分は両期とも同じ基準で集計する。
+    visual:
+      type: 文章
+      reason: 内訳が未開示のため、確認目的と必要資料を示す。
+    caveats: []
+    question_ids:
+    - Q2
+    fact_ids: []
+    badge: 未検証
+    position: 1/1
+  gaps:
+  - question_id: Q2
+    question: 国内SMSの増加20万通のうち、認証用は何通増減したか。
+    period: 2024年上期と2025年上期
+    purpose: 認証手段の変更が影響する範囲を確かめる。
+    checked: 年報第2版の8〜9ページで総通数と取消分の扱いを確認した。用途別の記載はない。
+    request: 両期の認証用とその他の用途別通数。取消分は両期とも同じ基準で集計する。
+files:
+- format: pptx
+  path: understanding.pptx
+- format: pdf
+  path: understanding.pdf
+- format: md
+  path: understanding.md
+checks:
+- item: 目次・全件・原文抜粋の照合
+  result: 合格
+  detail: 2項目のリンク先と3件の記録を確認。
+remaining:
+- 認証用の通数は未確認。

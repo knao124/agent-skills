@@ -115,7 +115,7 @@ def build_epistemic_badges(facts_doc: dict[str, Any]) -> dict[str, str]:
     return badges
 
 
-# S1-13: This skill also runs on its own, without pptx-craft or python-pptx.
+# S1-13: This skill also runs on its own, without python-pptx.
 ACTION_RE = re.compile(
     r"(?:取引|出資|投資|取得|買収|売却|譲渡|設立|上場|契約|合意|判断|承認|決議|決定|実行|"
     r"融資|送金|調達|請求|保証|借入れ?|返済|回収|相殺(?:決済)?|支払|流出|離反|撤退|転売|計上)"
@@ -1205,7 +1205,7 @@ def run_selftest() -> int:
         legacy_codes = {i.code for i in validate(legacy_facts, legacy_thesis)}
         assert "S1-06" in legacy_codes, f"Legacy seller_claim not flagged: {legacy_codes}"
 
-        # Optional pptx-craft metadata (slide_id, chart_pattern, slide_refs) & duplicate slide_id check
+        # Optional slide metadata (slide_id, chart_pattern, slide_refs) & duplicate slide_id check
         pptx_facts = {
             "meta": {"project_name": "PptxBridge", "as_of": "2026-04-01"},
             "domains": [{"id": "d1", "title": "D1", "summary": "S1"}],

@@ -1,0 +1,379 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: slides.output v1.0
+type: object
+additionalProperties: false
+required:
+- schema_version
+- kind
+- example
+- id
+- revision
+- access
+- input_id
+- input_revision
+- state
+- files
+- checks
+- remaining
+properties:
+  schema_version:
+    const: '1.0'
+  kind:
+    const: slides.output
+  example:
+    type: boolean
+    description: trueは教材。実ファイルや承認の証明には使えない。
+  id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  revision:
+    type: string
+    pattern: \S
+  access:
+    type: string
+    enum:
+    - 公開
+    - 社内
+    - 限定
+  input_id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  input_revision:
+    type: string
+    pattern: \S
+  state:
+    type: string
+    enum:
+    - 完了
+    - 確認待ち
+    - 入力不足
+    - 要修正
+  files:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/File'
+  checks:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/Check'
+  remaining:
+    type: array
+    minItems: 0
+    items:
+      type: string
+      pattern: \S
+    uniqueItems: true
+  data:
+    type: object
+    additionalProperties: false
+    required:
+    - pages
+    - changes
+    - findings
+    properties:
+      pages:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Slide'
+      changes:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      findings:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Issue'
+  resume_when:
+    type: string
+    pattern: \S
+  usable:
+    type: string
+    pattern: \S
+allOf:
+- if:
+    properties:
+      state:
+        const: 完了
+    required:
+    - state
+  then:
+    required:
+    - data
+    properties:
+      checks:
+        minItems: 1
+        contains:
+          properties:
+            result:
+              const: 合格
+        items:
+          properties:
+            result:
+              enum:
+              - 合格
+              - 対象外
+- if:
+    properties:
+      state:
+        const: 確認待ち
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 入力不足
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 要修正
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+$defs:
+  File:
+    type: object
+    additionalProperties: false
+    required:
+    - format
+    - path
+    properties:
+      format:
+        type: string
+        enum:
+        - pptx
+        - pdf
+        - md
+        - html
+        - svg
+        - png
+        - yaml
+        - txt
+      path:
+        type: string
+        pattern: \S
+  Check:
+    type: object
+    additionalProperties: false
+    required:
+    - item
+    - result
+    - detail
+    properties:
+      item:
+        type: string
+        pattern: \S
+      result:
+        type: string
+        enum:
+        - 合格
+        - 不合格
+        - 未実施
+        - 対象外
+      detail:
+        type: string
+        pattern: \S
+  Slide:
+    type: object
+    additionalProperties: false
+    required:
+    - page
+    - title
+    - message
+    - bullets
+    - visual
+    - caveats
+    - source
+    properties:
+      page:
+        type: integer
+        minimum: 1
+      title:
+        type: string
+        pattern: \S
+      message:
+        type: string
+        pattern: \S
+      bullets:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      visual:
+        $ref: '#/$defs/Visual'
+      caveats:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      source:
+        type: string
+        pattern: \S
+      unit:
+        type: string
+        pattern: \S
+      values:
+        type: array
+        minItems: 1
+        items:
+          type: number
+      labels:
+        type: array
+        items:
+          type: string
+          pattern: \S
+        minItems: 1
+      chart_title:
+        type: string
+        pattern: \S
+    dependentRequired:
+      values:
+      - unit
+      - labels
+      unit:
+      - values
+  Visual:
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - reason
+    properties:
+      type:
+        type: string
+        enum:
+        - ツリー
+        - 棒
+        - 折れ線
+        - 増減
+        - 構成比
+        - 表
+        - 商流
+        - 時系列
+        - 原文
+        - 文章
+        - 複合
+      reason:
+        type: string
+        pattern: \S
+      series:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      source_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      excerpt:
+        type: string
+        pattern: \S
+      omit_reason:
+        type: string
+        pattern: \S
+      steps:
+        type: array
+        minItems: 2
+        maxItems: 5
+        items:
+          type: object
+          required:
+          - label
+          - text
+          additionalProperties: false
+          properties:
+            label:
+              type: string
+              pattern: \S
+            text:
+              type: string
+              pattern: \S
+            highlight:
+              type: boolean
+    dependentRequired:
+      excerpt:
+      - source_id
+      source_id:
+      - excerpt
+    allOf:
+    - if:
+        properties:
+          type:
+            const: 原文
+        required:
+        - type
+      then:
+        required:
+        - excerpt
+        - source_id
+    - if:
+        properties:
+          type:
+            enum:
+            - 商流
+            - 時系列
+      then:
+        required:
+        - steps
+  Issue:
+    type: object
+    additionalProperties: false
+    required:
+    - page
+    - original
+    - problem
+    - evidence
+    - proposal
+    - resolve_when
+    properties:
+      page:
+        type: integer
+        minimum: 1
+      original:
+        type: string
+        pattern: \S
+      problem:
+        type: string
+        pattern: \S
+      evidence:
+        type: string
+        pattern: \S
+      proposal:
+        type: string
+        pattern: \S
+      resolve_when:
+        type: string
+        pattern: \S

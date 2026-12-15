@@ -1,0 +1,14 @@
+[
+  {
+    "query": "自分が事業を理解するために、PLを3期比較し未解決の問いも目次から読めるようにして。",
+    "should_trigger": true
+  },
+  {
+    "query": "このPDFの注記を抜粋して、私が全件確認するための資料を作って。",
+    "should_trigger": true
+  },
+  {
+    "query": "委員会で承認を求める説明資料だけ作って。",
+    "should_trigger": false
+  }
+]

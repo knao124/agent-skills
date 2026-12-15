@@ -93,11 +93,6 @@ python3 scripts/research_register.py /tmp/company-study
 
 台帳の検査に失敗したら後続の生成を止める。古い出力は今回の結果として使わない。views/coverage.md で範囲、見出し、確認目的、残課題を通読する。views/register.json は生成物。ここに直接追記しない。views/source_map.json で本文IDから根拠IDに戻れる。必要なら同じ台帳から口頭試問と仮説構築に移る。事実資料を依頼された段階で仮説を勝手に追加しない。
 
-資料作成時は pptx-craft の「事実確認用」を指定し、合意した構成で次を実行する。両スキルが別の場所にある場合は実際のパスを使う。
-
-```sh
-python3 ../pptx-craft/scripts/render_fact_deck.py --input /tmp/company-study/views/register.json --out /tmp/company-study/views/facts
-```
 
 ## 旧形式で共通の目次に複数の事業を重ねる
 

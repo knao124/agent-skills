@@ -1,0 +1,20 @@
+schema_version: '1.0'
+kind: understanding.input
+example: true
+id: WarehouseInput
+revision: r1
+access: 限定
+data:
+  reader: A倉庫の在庫を増やす根拠を自分で確かめたい依頼者
+  scope: 全件
+  stage: 構成案
+  materials:
+  - title: 2024年通期出荷年報に関する依頼者の説明
+    revision: 改訂版
+    access: 限定
+    text: 2024年通期出荷年報の改訂版p.3には、A倉庫の出荷は2023年100箱、2024年120箱と書いてある。
+  - title: 営業担当の説明と依頼者の問い
+    revision: r1
+    access: 限定
+    text: 営業担当は販売数も2割増と言っているが実際はどうか。自分で理解するための全件の構成案だけ作って。販売数の確認目的は、在庫を増やす根拠になるかを見るため
+  important_sources: []

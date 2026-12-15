@@ -1,0 +1,45 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: explanation.output
+id: D1
+input_id: IN4
+input_revision: r1
+state: 完了
+data:
+  pages:
+  - page: 1
+    role: 主張
+    title: 国内SMSの配信数は前年同期より20％増えた。
+    message: 国内SMSの配信数は前年同期より20％増えた。
+    bullets:
+    - 前年上期100万通、当年上期120万通。
+    visual:
+      type: 複合
+      reason: 棒の高さで両期の総数を比べ、原文の注記で集計の範囲を示す。
+      series:
+      - F1
+      - F2
+      source_id: S9
+      excerpt: 取消分を含む。請求対象の通数は別集計。
+      display_values:
+      - 100万通
+      - 120万通
+    caveats:
+    - 取消分を含む。課金通数と単価が分からず、売上への影響は未確認。
+    claim_ids:
+    - C1
+    citations:
+    - つばめ通信 配信年報 第2版 pp.8–9
+  issues: []
+files:
+- format: pptx
+  path: explanation.pptx
+- format: pdf
+  path: explanation.pdf
+checks:
+- item: 見出しと留保の照合
+  result: 合格
+  detail: 採用文と売上への留保を同じページに載せた。
+remaining: []

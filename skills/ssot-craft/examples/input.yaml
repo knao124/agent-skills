@@ -1,0 +1,19 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: research.input
+id: IN1
+data:
+  subject: つばめ通信の国内SMS
+  purpose: 国内配信数の増加と認証用途の寄与を確かめる。
+  as_of: '2025-09-30'
+  scope: 2024年上期と2025年上期
+  mode: 実査
+  web: true
+  materials:
+  - title: つばめ通信　配信年報
+    revision: 第2版
+    access: 社内
+    text: 8ページ　国内SMSの上期配信数は2024年が100万通、2025年が120万通。9ページ　取消分を含む。請求対象の通数は別集計。
+  analysis: 一般

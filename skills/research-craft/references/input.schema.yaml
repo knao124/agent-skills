@@ -1,0 +1,158 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: project.input v1.0
+type: object
+additionalProperties: false
+required:
+- schema_version
+- kind
+- example
+- id
+- revision
+- access
+properties:
+  schema_version:
+    const: '1.0'
+  kind:
+    const: project.input
+  example:
+    type: boolean
+    description: trueは教材。実ファイルや承認の証明には使えない。
+  id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  revision:
+    type: string
+    pattern: \S
+  access:
+    type: string
+    enum:
+    - 公開
+    - 社内
+    - 限定
+  data:
+    type: object
+    additionalProperties: false
+    required:
+    - goal
+    - requested
+    - scope
+    - review_order
+    - exclude
+    - extra_research
+    - baseline
+    properties:
+      goal:
+        type: string
+        pattern: \S
+      requested:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          enum:
+          - research
+          - understanding
+          - story
+          - explanation
+          - slides
+        uniqueItems: true
+      scope:
+        type: string
+        pattern: \S
+      review_order:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      exclude:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      extra_research:
+        type: boolean
+      materials:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Material'
+      agreements:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      reader:
+        type: string
+        pattern: \S
+      author_note:
+        type: string
+        pattern: \S
+      audiences:
+        type: array
+        items:
+          type: string
+          pattern: \S
+        minItems: 1
+      baseline:
+        type: string
+        pattern: \S
+  unresolved:
+    type: object
+    additionalProperties: false
+    required:
+    - received
+    - missing
+    properties:
+      received:
+        type: string
+        pattern: \S
+      missing:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+oneOf:
+- required:
+  - data
+- required:
+  - unresolved
+$defs:
+  Material:
+    type: object
+    additionalProperties: false
+    required:
+    - title
+    - revision
+    - access
+    properties:
+      title:
+        type: string
+        pattern: \S
+      revision:
+        type: string
+        pattern: \S
+      access:
+        type: string
+        enum:
+        - 公開
+        - 社内
+        - 限定
+      text:
+        type: string
+        pattern: \S
+      location:
+        type: string
+        pattern: \S
+    anyOf:
+    - required:
+      - text
+    - required:
+      - location

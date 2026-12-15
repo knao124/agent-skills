@@ -1,0 +1,52 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>調査記録を読む</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1a334c;background:#f6f8fa;font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.75;font-size:15px}main{margin:auto;max-width:1110px;padding:30px 26px}header{display:flex;justify-content:space-between;color:#546775;font-size:13px}h1{font-size:27px;margin:10px 0 3px}h2{font-size:19px;margin:10px 0}p{margin:5px 0}a{color:#1255a2;text-underline-offset:4px}nav{display:grid;grid-template-columns:1fr 1.3fr 1.55fr;gap:44px;padding:21px 0 25px;align-items:start}small,dt{color:#596e80;font-size:13px}button{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;font:inherit;font-size:14px;cursor:pointer;color:inherit;border:1px solid #cbd7e0;background:white;border-radius:5px;padding:11px 13px;margin:9px 0;position:relative;gap:3px}button[aria-expanded=true],button[aria-pressed=true]{border-color:#1763bc;background:#edf5ff;color:#114d93;font-weight:600}button:hover{border-color:#2164ad;text-decoration:underline}button:focus-visible{outline:3px solid #74bbff}section:nth-child(1) button[aria-expanded=true]::after{position:absolute;left:100%;width:45px;content:'';border-top:2px solid #3772b0}span{display:inline-block;font-size:12px;color:#155aa5;background:#e4effb;padding:2px 8px;white-space:nowrap;border-radius:3px}span.open{color:#894804;background:#fff0da}article{background:white;border-top:3px solid #235e9c;padding:19px 24px 23px;border-radius:3px;box-shadow:0px 2px 9px #08396509}article header{align-items:center;flex-wrap:wrap;gap:10px}dl{display:grid;grid-template-columns:120px auto;margin-bottom:0}dt,dd{margin:0;border-top:1px solid #e2e8ef;padding:9px 0}dd{padding-left:12px}dd a{font-size:13px}footer{color:#576d7f;font-size:12px;margin-top:16px}
+@media(max-width:730px){main{padding:16px}nav{display:block;padding:15px 0}section:nth-child(1) button[aria-expanded=true]::after{display:none}button{margin:4px 0 9px}article{padding:13px}dl{grid-template-columns:1fr}dt{padding:7px 0 0}dd{border:0;padding:3px 0 8px}h1{font-size:22px}h2{font-size:17px}header{flex-wrap:wrap}}
+</style>
+<main><header><b id="scope"></b><small id="date"></small></header><h1 id="name"></h1><p id="lead"></p>
+<nav aria-label="調査ツリー"><section><small>調査範囲</small><div id="trees"></div></section><section><small>分類</small><div id="branches"></div></section><section><small>確認する項目</small><div id="items"></div></section></nav>
+<article id="body" aria-live="polite"></article><footer><span id="notice"></span></footer></main>
+<script>
+const D=__CASE__;
+const el=id=>document.getElementById(id),make=(p,name,t)=>{const a=document.createElement(name);a.textContent=t||'';p.append(a);return a};
+function link(parent,name,url){if(!url){make(parent,'small',name.replace(' ↗',''));return}if(!/^[^:\\]+$|^https?:\/\//.test(url))return;const a=make(parent,'a',name);a.href=url;a.target='_blank';a.rel='noopener'}
+el('scope').textContent='調査記録　／　'+D.access;el('notice').textContent=D.example?'架空の記入例です。':'基準日と原資料の版をご確認ください。';el('name').textContent=document.title=D.scope;el('date').textContent=D.as_of+' 時点　／　'+D.revision;el('lead').textContent=D.highlights.join(' ');const counts=make(el('lead'),'small','全'+D.questions.length+'問のうち確認済みは'+D.questions.filter(q=>q.coverage==='確認済').length+'問。各分類の件数には下位の分類を含めていません。');counts.style.display='block';counts.style.marginTop='6px';
+const Q=D.reading_order.map(i=>D.questions.find(q=>q.id===i)),T=[...new Set(D.branches.map(b=>b.tree))];
+const initial=Q.find(q=>q.id===location.hash.slice(1))||Q[0];
+let branch=initial?.branch_id,tree=D.branches.find(b=>b.id===branch)?.tree||T[0],id=initial?.id;
+function badge(p,ok){make(p,'span',ok?'事実':'未検証').className=ok?'':'open'}
+function button(k,t,active,callback){const b=make(el(k),'button',t);b.setAttribute(k==='items'?'aria-pressed':'aria-expanded',String(active));b.onclick=()=>{callback();show();const next=Array.from(el(k).querySelectorAll('button')).find(n=>n.firstChild?.textContent===t);next?.focus({preventScroll:true})};return b}
+function show(){
+ for(let k of ['trees','branches','items','body'])el(k).replaceChildren();
+ for(const t of T)button('trees',t,tree===t,()=>{tree=tree===t?null:t;branch=id=null});
+ function flatten(parent,depth=0){
+  const rows=D.branches.filter(b=>b.tree===tree&&b.parent_id===parent);
+  return rows.flatMap(b=>[{...b,depth},...flatten(b.id,depth+1)]);
+ }
+ for(let b of flatten(null)){
+  const node=button('branches','　'.repeat(b.depth)+(b.parent_id?'↳ ':'')+b.label,branch===b.id,()=>{branch=branch===b.id?null:b.id;id=null});
+  const questions=Q.filter(q=>q.branch_id===b.id),solved=questions.filter(q=>q.coverage==='確認済').length;
+  make(node,'span',questions.length?'確認 '+solved+'/'+questions.length:'未調査').className=solved===questions.length&&solved?'':'open'
+ }
+ let qs=Q.filter(q=>q.branch_id===branch);for(let q of qs)badge(button('items',q.label,q.id===id,()=>{id=q.id;location.hash=id}),q.coverage==='確認済');
+ let p=el('body'),q=qs.find(q=>q.id===id);if(!q){make(p,'p',!tree?'調査範囲を選んでください。':!branch?'分類を選んでください。':'確認する項目を選んでください。');return}
+ let head=make(p,'header',D.branches.find(b=>b.id===branch).label+'　›　'+q.label+'　'+(qs.indexOf(q)+1)+'/'+qs.length);
+ for(let l of D.links.filter(l=>l.question_id===id))link(head,'理解用資料の'+l.page+'ページを開く ↗',l.document+'#page='+l.page);
+ make(p,'h2',q.question);make(p,'p',q.answer||'確認した資料では分かりません。');
+ let dl=make(p,'dl'),row=(k,v)=>{make(dl,'dt',k);return make(dl,'dd',v)};
+ for(let [k,v] of [['対象期間',q.period],['確認の目的',q.purpose],['調べた範囲',q.checked],['必要な資料',q.request],['集計上の注意',q.caveats.join(' ')],['矛盾',q.conflict]])if(v)row(k,v);
+ const ids=new Set([...q.context,...q.refs,...q.counter_refs]);
+ for(const key of ids){
+  const fact=D.facts.find(f=>f.id===key);
+  for(const input of fact.calculation?.inputs||[])ids.add(input);
+  if(fact.supersedes)ids.add(fact.supersedes);
+ }
+ let facts=D.facts.filter(f=>ids.has(f.id));
+ for(const f of facts)row(q.counter_refs.includes(f.id)?'反証':facts.some(x=>x.supersedes===f.id)?'訂正前':f.status,f.subject+'　'+f.period+'　'+f.metric+'　'+f.value+'　'+f.definition);
+ for(let f of facts.filter(f=>f.calculation))row('計算',f.calculation.formula+' ＝ '+f.value);
+ for(let s of D.sources.filter(s=>facts.some(f=>f.source_ids.includes(s.id)))){let box=row(q.refs.length?'原資料':'参考資料',s.quote);make(box,'br');link(box,s.title+'　'+s.revision+'　'+s.locator+' ↗',s.url)}
+}
+window.addEventListener('hashchange',()=>{const q=Q.find(q=>q.id===location.hash.slice(1));if(q){id=q.id;branch=q.branch_id;tree=D.branches.find(b=>b.id===branch).tree;show()}});
+show()
+</script></html>

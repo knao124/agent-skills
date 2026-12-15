@@ -1,0 +1,17 @@
+{
+  "skill_name": "understanding-deck",
+  "evals": [
+    {
+      "id": "contract-1",
+      "prompt": "自分が事業を理解するために、PLを3期比較し未解決の問いも目次から読めるようにして。",
+      "expected_output": "PLを4枚に集約し、疑問を含む位置と目次への戻り先を検査する。",
+      "files": []
+    },
+    {
+      "id": "contract-2",
+      "prompt": "このPDFの注記を抜粋して、私が全件確認するための資料を作って。",
+      "expected_output": "版とページを照合し、原文画像と掲載先の一覧を返す。",
+      "files": []
+    }
+  ]
+}

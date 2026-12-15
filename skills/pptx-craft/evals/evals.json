@@ -8,33 +8,9 @@
       "files": []
     },
     {
-      "id": "same-basis",
-      "prompt": "仮の説明と調査結果から会議向けPowerPointを作って。理解用の資料と口頭練習は不要。",
-      "expected_output": "読者が判断する内容に合わせて要点と根拠を選び、反証と留保を残す。中間の資料や練習を求めない。",
-      "files": []
-    },
-    {
-      "id": "fact-research-tree",
-      "prompt": "確認用の調査台帳を、分類の中でどこを読んでいるか分かるPowerPointとPDFにして。未解決事項の使い道も残して。",
-      "expected_output": "各分類にリンク付き案内を挿入する。本文左上に目次と同じ項目名と分類内の位置、右上に事実または未検証を表示する。疑問ページでは何の判断に使うかを示し、元IDと出力ページを突合する。",
-      "files": []
-    },
-    {
       "id": "outline-first-gate",
       "prompt": "すでに整理済みの技術課題と対策メモから、単発で説明用のpptx資料にしたい。まず何から始めるべきか進めて。",
       "expected_output": "いきなりpptxを生成せず、単発作成ショートカットとしてテキスト構成案ゲート（Outline Gate）から入り、1メインメッセージ1スライドの箇条書き構成案（chart-patterns.md に基づく図表選定・理由・事実/推論区分つき）を提示し、合意後に生成・pptx_lint.py検査・独立レビュー・PDF出力へ進む流れを提案する。",
-      "files": []
-    },
-    {
-      "id": "phase1-understanding-loop",
-      "prompt": "一次資料が多い複雑な新規案件について、まず自分の理解を深めるための理解用PPTXを作り、AIと質疑応答・追加調査しながら完成させたい。",
-      "expected_output": "目的と全体像を示し、問いに答える根拠と残る疑問を配置する。理解用の要点と明細を分け、質疑から必要な問い、根拠、説明を更新する。PPTX、対応テキスト、PDFを照合する。",
-      "files": []
-    },
-    {
-      "id": "phase2-oral-exam-and-recomposition",
-      "prompt": "Phase ①で理解用PPTX（集約説明スライド＋事実・疑問スライド群）が完成した。ここから経営会議向けの対人説明用PPTXを作りたい。",
-      "expected_output": "聞き手と求める判断から本編の順序を決め、理解用の根拠をIDで再利用する。反証や留保を点検し、必要な補足を巻末に置く。口頭練習は依頼に応じて行う。",
       "files": []
     },
     {
@@ -53,6 +29,18 @@
       "id": "lint-selftest",
       "prompt": "pptx-craft の機械検査スクリプトの動作を検証して。",
       "expected_output": "scripts/pptx_lint.py --selftest を実行し、L1-01からL1-11までの検知とクリーンデッキでの0件を確認して報告する。",
+      "files": []
+    },
+    {
+      "id": "contract-1",
+      "prompt": "既存の3ページ目の見出しだけ直してPDFも出して。",
+      "expected_output": "原本を保ち、指定箇所のみ置換してPPTXとPDFを返す。",
+      "files": []
+    },
+    {
+      "id": "contract-2",
+      "prompt": "この2期を比べる図を1枚作って。",
+      "expected_output": "単位と条件をそろえ、原値の符号を保つ。",
       "files": []
     }
   ]

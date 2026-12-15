@@ -5,23 +5,23 @@
   },
   {
     "query": "仮の説明と調査結果から会議向けPowerPointを作って。理解用の資料と口頭練習は不要。",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "確認用の調査台帳を、分類の中でどこを読んでいるか分かるPowerPointとPDFにして。未解決事項の使い道も残して。",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "投資委員会向けの資料をpptxで作りたい。まず構成案から一緒に詰めて",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "一次資料が多いので、まず理解用PPTXをAtomicスライドと集約スライドの2層で作って、質疑応答しながら深めたい",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "Phase 1の理解用PPTXとfacts.yamlが固まったので、口頭試問でストーリーを作って経営会議向けの対人説明用PPTXに再構成したい",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "この調査レポートをPowerPointスライドにして、最適な図表選定と独立レビュー・PDF化までやって",
@@ -49,6 +49,18 @@
   },
   {
     "query": "今週のGitHub PR一覧をMarkdownの表で出して",
+    "should_trigger": false
+  },
+  {
+    "query": "既存の3ページ目の見出しだけ直してPDFも出して。",
+    "should_trigger": true
+  },
+  {
+    "query": "この2期を比べる図を1枚作って。",
+    "should_trigger": true
+  },
+  {
+    "query": "調査結果を自分で読み込むツリー目次付き資料にして。",
     "should_trigger": false
   }
 ]

@@ -1,0 +1,240 @@
+R01:
+  request: 事実を集め、PowerPointで自分が理解したうえで、相手への説明を考えて資料化する。
+  owner: 全体の統合
+  method: どこまで依頼されたかを確認する。
+  acceptance: 理解用資料だけの依頼で、本人に代わって結論を決めたり、相手向けの資料を作ったりしない。
+  deliverable: 指定された成果物と進行表
+  decision: 維持
+  status: 例で確認
+  reason: 依頼範囲を超えた納品を防ぐ。検査にはtest_partial_and_latestを使う。
+  evidence: test_research.py
+R02:
+  request: 調査、理解用資料、説明の検討、説明用資料、汎用PowerPointを各々単独で使い、組み合わせは親が決める。
+  owner: 全スキル
+  method: 各スキルは公開された入出力だけで完結する。親だけが成果物を選択・変換して受け渡す。
+  acceptance: 親と残り4本がない環境で1本ずつ使える。別の人が同じ内容で作った成果物も受け付ける。
+  deliverable: 個別に実行できる5本と統合用の親
+  decision: 維持
+  status: 例で確認
+  reason: 各作業を単独で依頼できるようにする。検査にはtest_standaloneを使う。
+  evidence: test_research.py
+R03:
+  request: 調査と理解用資料の作成、説明の検討と説明用資料の作成を、それぞれ並行して進める。
+  owner: 全体の統合
+  method: 親が、各成果物に残った疑問や修正点を調べる問いや説明の見直しに使う。
+  acceptance: 用途別の内訳の不足に気づいたら、必要な問いを調査に追加し、結果を該当する資料に反映できる。
+  deliverable: 疑問・指摘と版ごとの再確認リスト
+  decision: 維持
+  status: 例で確認
+  reason: 差し戻し後に旧版の資料を渡すのを防ぐ。検査にはtest_revision_with_updated_webを使う。
+  evidence: test_research.py
+R04:
+  request: 理解用と説明用で雛形を分け、描画と共通の検査を共有する。
+  owner: 資料を作る3本
+  method: 雛形を分ける。描画やPDF変換・検査の共通コードは各スキルの配布物に含める。
+  acceptance: 汎用PowerPointを外しても理解用・説明用でそれぞれPDFまで完成する。ツリー目次は理解用で必須とする。
+  deliverable: 用途別の雛形と共通部品
+  decision: 維持
+  status: 例で確認
+  reason: 用途別の検査を保ちながら共通部品の差を防ぐ。検査にはtest_common_code_is_identicalを使う。
+  evidence: test_research.py
+R05:
+  request: 他社や別のテーマでも使えるように、調査の型と企業分析の例を分ける。
+  owner: 調査
+  method: 汎用の問いの立て方に企業分析の型を必要に応じて適用する。
+  acceptance: 別の会社に切り替えても、前の会社の固有名、数値、GPU取引の問いが残らない。
+  deliverable: 汎用の調査手順、会社共通・事業モデル別・個社固有の例
+  decision: 維持
+  status: 例で確認
+  reason: 企業を変えたときに前の調査対象が残らないようにする。検査にはtest_different_subjectを使う。
+  evidence: test_research.py
+R06:
+  request: 企業分析は全社・個別事業・個別事象の3本に分け、同じ階層の粒度をそろえる。
+  owner: 調査
+  method: 全社・個別事業・個別事象を分け、同じ親の直下の分解軸、単位、停止条件を記す。
+  acceptance: 「全社の収益構造」「SMSの用途別通数」「個別契約の検収日」を兄弟に置いた例を検出できる。
+  deliverable: 階層ごとの分解軸と粒度をそろえたツリー
+  decision: 維持
+  status: 例で確認
+  reason: 全社の指標と個別の契約を同列で比較するのを防ぐ。検査にはtest_bad_evidenceを使う。
+  evidence: test_research.py
+R07:
+  request: 旧目次に縛られず問いを立て、重複より調査の抜けを優先して見つける。
+  owner: 調査
+  method: 元の目次を閉じて問いを設計し、原典・未使用記録と照合する。未回答の枝を残す。
+  acceptance: 旧資料に顧客別採算の記載がなくても、調査対象なら未回答の問いがツリーに出る。
+  deliverable: 回答済みと未回答の問い、調査範囲
+  decision: 維持
+  status: 例で確認
+  reason: 回答がない問いも残す。未知の論点は原典と照らして人が探す。検査にはtest_bad_evidenceを使う。
+  evidence: test_research.py
+R08:
+  request: 使える事実を再利用し、情報が食い違うときは根拠を残す。
+  owner: 調査
+  method: 原典・定義・時点を再照合し、同一事実を統合する。異なる記録と反証は保つ。
+  acceptance: 同じ配信数の再掲はまとめる。配信数と課金数、別の年度の比率は統合しない。矛盾する文章と数表を両方残す。
+  deliverable: 再利用した事実、矛盾・反証と不採用の根拠
+  decision: 維持
+  status: 例で確認
+  reason: 再掲をまとめても、異なる定義や反証は残す。検査にはtest_reused_observation_and_counterevidenceを使う。
+  evidence: test_research.py
+R09:
+  request: 不明点は追加で調べ、残った疑問には確認する目的を添える。
+  owner: 調査・理解用資料
+  method: 回答・確認目的・確認範囲・不足・依頼資料をセットで渡す。
+  acceptance: 直近の認証用途の通数が不明なら、過年度の比率をそのまま当てはめず、代替手段が今後の通数に与える影響を考えるためと記す。
+  deliverable: 調べた範囲、目的と必要資料を伴う未解決事項
+  decision: 維持
+  status: 例で確認
+  reason: 追加で何を調べるか判断できるようにする。検査にはtest_gaps_and_orderを使う。
+  evidence: test_research.py
+R10:
+  request: ローカルWebでツリーを展開し、個別ページと原典へ進める。
+  owner: 調査・全体の統合
+  method: 調査だけでWebを作れる。資料もあれば親が同じ版の項目と掲載ページを渡し、リンクを加える。
+  acceptance: Webで枝を展開し、末端から回答・原典を開ける。PPTXを作った後は同じ項目を両方で引ける。
+  deliverable: ツリーから回答、原資料、掲載ページへ進むWeb
+  decision: 維持
+  status: 例で確認
+  reason: 資料の完成後も調査の版を変えずに掲載先を示す。検査にはtest_same_revision_webを使う。
+  evidence: test_research.py
+R11:
+  request: 理解用資料では全体像から読み進め、事実と疑問を同じ分類で見渡せる。
+  owner: 理解用資料
+  method: 全体像から入り、同一の分類内で解決済みの部分と残る疑問を読む。
+  acceptance: 情報が少ない枝も目次に残る。事業別の数字を読む前に連結全体との関係が分かる。
+  deliverable: 全体から詳細へ進む理解用資料
+  decision: 維持
+  status: 例で確認
+  reason: 全体のどこに未確認の点があるか分かるようにする。検査にはtest_financial_and_navigationを使う。
+  evidence: test_research.py
+R12:
+  request: 理解用資料の目次から本文に移り、左上に項目名と位置x/y、右上に事実・未検証を示す。
+  owner: 理解用資料
+  method: 目次・しおり・リンク・左上の名称と位置・右上の区分を照合する。
+  acceptance: 各目次のリンクをPPTXとPDFでたどり、到着先の項目名、枝内の分子・分母、区分を確認する。
+  deliverable: ツリー目次と本文の現在位置
+  decision: 維持
+  status: 例で確認
+  reason: 目次から移動した先で、分類と残りの項目数が分かるようにする。検査にはtest_financial_and_navigationを使う。
+  evidence: test_research.py
+R13:
+  request: 理解用資料は原則1枚1事実。全件を確認でき、比較しやすい項目はまとめる。
+  owner: 理解用資料
+  method: 対象を先に確定し、全件版は集約前の元記録と未回答の問いまで照合する。
+  acceptance: 全件版で対象の事実と疑問がどのページに載るか照合する。集約したPLの各数値も原典に戻れる。
+  deliverable: 全件の掲載先と集約項目の対応
+  decision: 維持
+  status: 例で確認
+  reason: 集約した表からも元の事実へ戻れるようにする。検査にはtest_financial_and_navigationを使う。
+  evidence: test_research.py
+R14:
+  request: 理解用資料はチャートを使い、原文が重要な箇所にはスクショを添える。
+  owner: 理解用資料
+  method: 原文が重要な箇所を抜粋候補にし、画像の版・位置・可読性を確認する。
+  acceptance: 矛盾する開示を例に、スクショの出典ページ、強調位置、原文の読みやすさを照合する。全ページに画像を義務づけない。
+  deliverable: 数値の図と重要な原文の抜粋
+  decision: 維持
+  status: 例で確認
+  reason: 原文の留保や訂正を該当箇所で確認できるようにする。検査にはtest_financial_and_navigationを使う。
+  evidence: test_research.py
+R15:
+  request: 企業分析では事業別の売上・費用・利益を掘り下げ、PLは3期比較・前年差・推移を示す。
+  owner: 調査・理解用資料
+  method: 全社・部門の採算と連結調整を確認し、通期の表・差2枚・推移と上期の型を使う。
+  acceptance: 全社から部門別損益へつながり、原価と販管費、全社調整が分かる。マイナス、ゼロ、丸め、比較期間、訂正の有無を照合する。
+  deliverable: 事業別損益、3期比較表、前年差2枚、推移、上期の構成と増減要因
+  decision: 維持
+  status: 例で確認
+  reason: 赤字や丸めがある場合も、部門の値と連結値を照合できるようにする。検査にはtest_financial_and_navigationを使う。
+  evidence: test_research.py
+R16:
+  request: 本人の考察から、相手ごとに説明の筋を考える。
+  owner: 説明の検討
+  method: 相手別の主張・反論・順序を持つ。本人が未確認の考察はAI案のまま扱う。
+  acceptance: 同じ事実から投資委員会向けと経営陣向けを作る。片方の説明順の変更で事実やもう片方の筋を変えない。
+  deliverable: 読者別の説明と主張の採否、根拠、撤回条件
+  decision: 維持
+  status: 例で確認
+  reason: 一方の聞き手向けの変更がもう一方に及ぶのを防ぐ。検査にはtest_multiple_audiencesを使う。
+  evidence: test_research.py
+R17:
+  request: 説明用資料は1枚1メッセージで、初見の人が順に読めるようにする。
+  owner: 説明の検討・説明用資料
+  method: 1メッセージと根拠を結び、前提の初出と留保を初見の読者が確認する。
+  acceptance: 初見の人が本文だけで主張、根拠、未確定な点を説明できる。目次リンクと、未説明の用語を本文で先に使うことは分けて検査する。
+  deliverable: 聞き手別の説明用資料
+  decision: 維持
+  status: 例で確認
+  reason: 本文で説明前の用語を使うのを防ぐ。初見での理解は読者が確かめる。検査にはtest_lint_referencesを使う。
+  evidence: test_research.py
+R18:
+  request: 資料化する前に各ページの内容を示し、合意した文言や構成を守る。
+  owner: 理解用資料・説明用資料
+  method: 構成案の提示、承認時の保存、確定稿と図表の差の照合を一組にする。
+  acceptance: 承認した見出しや図の差し替えを検出する。合意済み原稿への二重の承認を求めない。
+  deliverable: 固定した構成案、文言と図表の差分
+  decision: 維持
+  status: 例で確認
+  reason: 承認後に文言や図の意味が変わるのを防ぐ。検査にはtest_approved_copyを使う。
+  evidence: test_research.py
+R19:
+  request: 台帳もスライドも、誰が何をしたかが分かる自然な日本語にする。
+  owner: 各工程
+  method: 台帳で対象・動作主・相手・時点を確認し、初見の読者が資料を通読する。
+  acceptance: 「融資の更新」だけで済ませず、誰のどの契約か、決議か実行かを読み取れる。図表の値も原典と再計算で照合する。
+  deliverable: 初見の日本語レビューと数値の照合記録
+  decision: 維持
+  status: 例で確認
+  reason: 誰が何をしたかを明確にする。手順の明記を検査し、自然さは人が読む。検査にはtest_examples_and_independenceを使う。
+  evidence: test_research.py
+R20:
+  request: 提案を更新するたびに、前に合意した要求の抜けを確認できるようにする。
+  owner: 全体の統合
+  method: 前版の要求IDと照合し、担当・完成条件・扱いが欠ける場合は未対応を示す。
+  acceptance: 例えば次の提案からWeb、現在地、スクショの判断、合意文言の照合のどれかを除けば、未対応の要求として分かる。
+  deliverable: 前版の要求ごとの扱いと検査記録
+  decision: 維持
+  status: 例で確認
+  reason: 改訂時に担当や受け入れ条件が抜け落ちるのを防ぐ。検査にはtest_requirementsを使う。
+  evidence: test_research.py
+R21:
+  request: 各工程で成果物を定義する。
+  owner: 全スキル
+  method: 入力、必ず返す内容、条件付きの成果物、内部記録、受取先、未確定時の応答、完了条件を定める。
+  acceptance: 他の指示文や内部ファイルに頼らず受け手が使える。出典や対象期間の欠落、未採用の主張の混入、版の違いを受け手が判定できる。
+  deliverable: 各工程の入力、出力、条件付き成果物、受け手と完了条件
+  decision: 維持
+  status: 例で確認
+  reason: 途中の資料と確定した成果物を区別する。検査にはtest_standaloneを使う。
+  evidence: test_research.py
+R22:
+  request: 入出力の型と関係をYAMLで定義する。
+  owner: 全スキル
+  method: 必須欄・型・条件・主キー・参照先を固定する。
+  acceptance: 存在しないID、版違い、入力の型違い、未確認の確定扱いを拒否する。
+  deliverable: YAMLの入出力の型、主キーと参照先
+  decision: 維持
+  status: 例で確認
+  reason: 渡した記録の型と参照先の誤りを早期に見つける。検査にはtest_bad_evidenceを使う。
+  evidence: test_research.py
+R23:
+  request: 記入済みのサンプルを用意する。
+  owner: 全スキル
+  method: 同じ架空事例の入出力、未完了の応答、独立した別題材を残す。
+  acceptance: 各スキルだけを取り出して記入例を検査できる。
+  deliverable: 記入済みの通常例、入力不足例、別題材の例
+  decision: 維持
+  status: 例で確認
+  reason: 通常時と情報不足時の応答を具体例から確認できるようにする。検査にはtest_examples_and_independenceを使う。
+  evidence: test_research.py
+R24:
+  request: 成果物の各欄をどう埋めるかをスキルの中心に置く。
+  owner: 全スキル
+  method: 入力例、ひな形、情報の選び方、記入順、留保、完成後の検査を原文に記す。
+  acceptance: 原文と同梱物だけで別のテーマの構成案を作成できる。
+  deliverable: 成果物の各欄に沿って作業するスキル原文
+  decision: 維持
+  status: 例で確認
+  reason: 依頼者が書式を覚えずに別の題材で使えるようにする。検査にはtest_different_subjectを使う。
+  evidence: test_research.py

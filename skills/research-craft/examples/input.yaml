@@ -1,0 +1,33 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: project.input
+id: IN6
+data:
+  goal: 配信数の伸びを売上の伸びと見なせるかを説明する。
+  scope: 2024年上期と2025年上期の国内SMS
+  requested:
+  - research
+  - understanding
+  - story
+  - explanation
+  review_order:
+  - 調査結果をWebで確認
+  - 本人の考察を反映して説明を作る
+  exclude:
+  - 買い手分析
+  extra_research: true
+  agreements:
+  - 例示用の閲覧版の確認を終えた。
+  - 配信数の見出しと売上への留保を採用した。
+  materials:
+  - title: つばめ通信　配信年報
+    revision: 第2版
+    access: 社内
+    text: 8ページ　国内SMSの上期配信数は2024年が100万通、2025年が120万通。9ページ　取消分を含む。請求対象の通数は別集計。
+  reader: 事業部長会議
+  author_note: 配信数の増加と売上への影響を区別して伝えたい。
+  audiences:
+  - 事業部長会議
+  baseline: baseline.yaml

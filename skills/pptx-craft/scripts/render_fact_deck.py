@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generalized Fact & Question Deck Renderer for pptx-craft.
+Generalized Fact & Question Deck Renderer.
 
 CLI contract:
     python3 render_fact_deck.py --input /path/register.json --out /path/stem
@@ -311,6 +311,7 @@ def _add_nav_jump_page_box(
         margin_lr=margin_lr,
         word_wrap=False,
     )
+    tb.name = "toc-jump"
     if all_slides and 1 <= target_page <= len(all_slides):
         prim.attach_slide_jump(tb, slide, all_slides[target_page - 1])
     pdf_goto_records.append({"target_page": target_page, "rect_in": (x, y, w, h)})

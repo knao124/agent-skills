@@ -1,0 +1,317 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: project.output v1.0
+type: object
+additionalProperties: false
+required:
+- schema_version
+- kind
+- example
+- id
+- revision
+- access
+- input_id
+- input_revision
+- state
+- files
+- checks
+- remaining
+properties:
+  schema_version:
+    const: '1.0'
+  kind:
+    const: project.output
+  example:
+    type: boolean
+    description: trueは教材。実ファイルや承認の証明には使えない。
+  id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  revision:
+    type: string
+    pattern: \S
+  access:
+    type: string
+    enum:
+    - 公開
+    - 社内
+    - 限定
+  input_id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  input_revision:
+    type: string
+    pattern: \S
+  state:
+    type: string
+    enum:
+    - 完了
+    - 確認待ち
+    - 入力不足
+    - 要修正
+  files:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/File'
+  checks:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/Check'
+  remaining:
+    type: array
+    minItems: 0
+    items:
+      type: string
+      pattern: \S
+    uniqueItems: true
+  data:
+    type: object
+    additionalProperties: false
+    required:
+    - runs
+    - deliveries
+    - next_actions
+    - decisions
+    - requirements
+    properties:
+      runs:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Run'
+      deliveries:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      next_actions:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      decisions:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      requirements:
+        type: string
+        pattern: \S
+  resume_when:
+    type: string
+    pattern: \S
+  usable:
+    type: string
+    pattern: \S
+allOf:
+- if:
+    properties:
+      state:
+        const: 完了
+    required:
+    - state
+  then:
+    required:
+    - data
+    properties:
+      checks:
+        minItems: 1
+        contains:
+          properties:
+            result:
+              const: 合格
+        items:
+          properties:
+            result:
+              enum:
+              - 合格
+              - 対象外
+- if:
+    properties:
+      state:
+        const: 確認待ち
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 入力不足
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 要修正
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+$defs:
+  File:
+    type: object
+    additionalProperties: false
+    required:
+    - format
+    - path
+    properties:
+      format:
+        type: string
+        enum:
+        - pptx
+        - pdf
+        - md
+        - html
+        - svg
+        - png
+        - yaml
+        - txt
+      path:
+        type: string
+        pattern: \S
+  Check:
+    type: object
+    additionalProperties: false
+    required:
+    - item
+    - result
+    - detail
+    properties:
+      item:
+        type: string
+        pattern: \S
+      result:
+        type: string
+        enum:
+        - 合格
+        - 不合格
+        - 未実施
+        - 対象外
+      detail:
+        type: string
+        pattern: \S
+  Run:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - kind
+    - input_id
+    - input_revision
+    - output_id
+    - output_revision
+    - state
+    - uses
+    - review
+    - deliverable
+    - receiver
+    - acceptance
+    - access
+    - remaining
+    - directory
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      kind:
+        type: string
+        enum:
+        - research
+        - understanding
+        - story
+        - explanation
+        - slides
+      input_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      input_revision:
+        type: string
+        pattern: \S
+      output_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      output_revision:
+        type: string
+        pattern: \S
+      state:
+        type: string
+        enum:
+        - 完了
+        - 確認待ち
+        - 入力不足
+        - 要修正
+      uses:
+        type: array
+        minItems: 0
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - revision
+          properties:
+            id:
+              type: string
+              pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+            revision:
+              type: string
+              pattern: \S
+      review:
+        type: string
+        enum:
+        - 確認済
+        - 要再確認
+        - 未実施
+      deliverable:
+        type: string
+        pattern: \S
+      receiver:
+        type: string
+        pattern: \S
+      acceptance:
+        type: string
+        pattern: \S
+      access:
+        type: string
+        enum:
+        - 公開
+        - 社内
+        - 限定
+      remaining:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      directory:
+        type: string
+        pattern: \S
+      audience:
+        type: string
+        pattern: \S
