@@ -1,0 +1,92 @@
+kind: domain_overlay
+id: bm/restaurant
+title: 店内飲食ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 店舗別（既存店・新店・退店分離）の来店人数 × 値引後客単価
+operations:
+- op: specializes
+  target_slot: B_PROFILE
+  slot_id: BM_REST_CHANNELS_SITES
+  label: 商業施設依存・予約経路と商圏競合
+  stop_when: 施設精算依存・予約手数料・商圏競合との比較条件が整理できた時点。
+  questions:
+  - id_suffix: facility_booking
+    label: 施設運営者への依存と予約経路別手数料
+    question: 施設運営者別の売上・未精算残高はいくらか、また予約経路と直接来店の人数・手数料はどう分かれるか。
+    purpose: 来店客と精算相手を区別し、集客手数料負担を把握する。
+    request: 出店契約、施設別精算書、予約台帳
+  - id_suffix: local_competition
+    label: 商圏内の同価格帯・同時間帯競合
+    question: 同じ時間帯と価格帯で近隣の競合店と何が違うか。
+    purpose: 立地・時間帯を揃えて実力差を比較する。
+    request: メニュー、営業時間、来店・商圏調査記録
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_REST_STORE_ECON
+  label: 既存店増減・客数単価・食材原価・FL人件費と店別損益
+  split_type: formula
+  split_axis: 出退店寄与・既存店客数単価・食材消費差異・雇用形態別人件費とFL比率・本部費前店別利益の採算式要素
+  boundary_rule:
+    unit: 店舗・営業日・時間帯別の実績
+    split_example: 既存店・新店・閉店・休業の寄与、客数と客単価、理論原価と実績消費、正社員とパートの人件費・人時売上高・FL比率、本部費配賦前の店別利益を分離する
+    keep_example: 会計件数と来店人数を混ぜず、本部費配賦後の数字だけで店舗単体の採算を判断しない
+  stop_when: 既存店と出退店の寄与・客数単価・食材ロス・FL比率と人件費構成・本部費前店別損益が照合できた時点。
+  questions:
+  - id_suffix: same_store_bridge
+    label: 既存店・新店・閉店の売上増減寄与
+    question: 両期を通じて営業した既存店の売上差（客数・客単価分解）と、新店・閉店・休業による差額はそれぞれいくらか。
+    purpose: 出退店や改装の影響と既存店の実力変化を切り分ける。
+    request: 店舗マスター、開店閉店日、営業日報、日別売上
+  - id_suffix: traffic_ticket
+    label: 時間帯別の来店人数と値引後客単価
+    question: 時間帯別の来店人数と値引後の客単価はいくらか。
+    purpose: 価格改定・値引きと来店客数の変化を区別する。
+    request: 客数付きPOS明細、値引記録
+  - id_suffix: food_cost_variance
+    label: 食材の実績消費額と標準使用額の差異
+    question: 期首在庫、仕入、移動、期末在庫から求めた消費額と標準使用額の差はいくらか。
+    purpose: 食材値上がりの影響と廃棄・歩留まり悪化の影響を分ける。
+    request: 棚卸表、レシピ、廃棄記録
+  - id_suffix: labor_fl_mix
+    label: 雇用形態別の人件費・人時売上高とFL比率
+    question: 店舗別の正社員とパート・アルバイトの労働時間・人件費構成、時間帯別の人時売上高、および食材原価と人件費を合算したFL比率はどう推移しているか。
+    purpose: 売上規模に対する食材・労務コストの構造と、雇用構成・シフト配分による採算改善余地を切り分ける。
+    request: 勤怠・シフト実績、給与明細、雇用形態別人員表、店別月次損益表
+  - id_suffix: store_ebitda
+    label: 本部費配賦前の店別利益
+    question: 食材費、人件費、賃料を引いた後、本部費を配賦する前の店別利益はいくらか。
+    purpose: 店舗単体の採算性と本部費負担を分離して評価する。
+    request: 店別月次損益、賃貸借契約、本部費配賦表
+- op: specializes
+  target_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_REST_OPS_CAPEX
+  label: 席回転能力・人員定着・衛生許可・賃借継続と出退店回収
+  split_type: aspect_parallel
+  split_axis: 接客稼働能力・人員定着と採用制約・衛生法令遵守・拠点賃借契約・出退店資金回収の運営観点
+  boundary_rule:
+    unit: 店舗拠点ごとの稼働・勤怠・契約・精算記録
+    split_example: 時間帯別席回転と労働時間、店長・調理・接客の離職率とシフト充足、衛生許可と記録、全拠点の賃借継続承諾条件、出店投資と退店回収を拠点単位で確認する
+    keep_example: 一部拠点の契約確認結果を全拠点へ類推適用しない
+  stop_when: 席回転制約・人員定着とシフト制約・衛生管理・賃借契約継続条件・出退店投資回収が確認できた時点。
+  questions:
+  - id_suffix: seating_labor
+    label: 時間帯別の席稼働・回転数と延べ労働時間
+    question: 時間帯別の利用席数、回転数、延べ労働時間はどう動いたか。
+    purpose: 満席による機会損失と人員不足による供給制約を見分ける。
+    request: 来店・退店記録、席数表、勤怠表
+  - id_suffix: staffing_retention
+    label: 店長・調理・接客の離職率とシフト充足制約
+    question: 店長・調理・ホール要員の雇用形態別離職率、採用単価、最低賃金改定の影響、および人員不足による営業時間短縮・席数制限の有無はどうか。
+    purpose: 採用難や離職による稼働制約と人件費上昇リスクを店舗別に特定する。
+    request: 従業員名簿・入退社履歴、採用費明細、営業時間・稼働制限記録
+  - id_suffix: hygiene_lease_continuity
+    label: 衛生許可と賃借拠点の契約継続条件
+    question: 各拠点の営業許可・衛生管理状況はどうか、また拠点ごとの転貸・名義変更・契約継続の承諾条件はどこまで確認済みか。
+    purpose: 衛生停止リスクと拠点継続の契約制約を全拠点ベースで把握する。
+    request: 営業許可証、衛生管理記録、全拠点の賃貸借契約書・覚書
+  - id_suffix: store_capex_exit
+    label: 出店投資と退店時の敷金返還・原状回復費
+    question: 出店時の内装・保証金と退店時の返還額・原状回復費はいくらか。
+    purpose: 営業損益には表れにくい出退店に伴う現金収支を把握する。
+    request: 出退店精算書、敷金台帳、内装工事明細

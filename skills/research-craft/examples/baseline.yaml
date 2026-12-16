@@ -1,0 +1,9 @@
+R01:
+  request: 配信数の伸びを売上の伸びと見なせるかを説明する。
+  owner: 調査担当者
+  deliverable: 台帳と閲覧版
+  acceptance: 配信数と課金数を区別する
+  decision: 維持
+  reason: 売上への影響は未確認のため
+  status: 例で確認
+  evidence: research/output.yaml

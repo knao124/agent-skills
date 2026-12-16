@@ -1,5 +1,7 @@
 # 事実確認用の調査設計
 
+> **v2.0 標準ワークフロー（現行の正本手順）**: 新規案件は `schema_version: '2.0'` の公開スキーマ（`input.yaml` / `output.yaml`）と宣言的ドメインパック（`assets/packs/`）を使う。`mode: 設計` は `scripts/compose_design.py input.yaml design/output.yaml --entities entities.yaml --outline design/outline.md` で生成し、`core` 主体はコンテナ枝＋観点別葉枝、`supporting` / `minor` 主体はエンティティ自体をコンパクトな葉枝として設計する。実査（`mode: 実査`）では `design_ref` で設計成果物を参照し、`scripts/validate.py --check-files` で設計→実査の系譜・`scope_decisions`・G1〜G7 を機械検証する。詳細は [パックと機械ゲート](packs-and-gates.md) を参照。以下の `facts.yaml` / `research_tree.yaml` / `research_register.py` の記述は設計思想および旧 v1.0 案件向けの参考手順として残している。
+
 調査のゴールは、資料を初めから読んだ人が「確認できたこと、まだ分からないこと、次に何を調べればどの判断が変わるか」を説明できる状態。調査対象に応じて分野を選ぶ。売買や投資を伴わない調査でも使える。
 
 ## 台帳の収集とツリーの設計を分担する
@@ -93,11 +95,6 @@ python3 scripts/research_register.py /tmp/company-study
 
 台帳の検査に失敗したら後続の生成を止める。古い出力は今回の結果として使わない。views/coverage.md で範囲、見出し、確認目的、残課題を通読する。views/register.json は生成物。ここに直接追記しない。views/source_map.json で本文IDから根拠IDに戻れる。必要なら同じ台帳から口頭試問と仮説構築に移る。事実資料を依頼された段階で仮説を勝手に追加しない。
 
-資料作成時は pptx-craft の「事実確認用」を指定し、合意した構成で次を実行する。両スキルが別の場所にある場合は実際のパスを使う。
-
-```sh
-python3 ../pptx-craft/scripts/render_fact_deck.py --input /tmp/company-study/views/register.json --out /tmp/company-study/views/facts
-```
 
 ## 旧形式で共通の目次に複数の事業を重ねる
 

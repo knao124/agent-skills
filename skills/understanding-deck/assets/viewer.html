@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>理解用資料</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#172a43;--muted:#60738c;--blue:#1856ae;--line:#dce3ec;--soft:#eaf2ff;--amber:#a04c09;--red:#b42318;--nav:clamp(306px,25vw,380px)}
+body{margin:0;color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+button,input,a{color:inherit;font:inherit}button,a{cursor:pointer;text-decoration:none}button{border:none;background:none;padding:0}button:disabled{cursor:default;opacity:.32}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #2e77e2;outline-offset:-2px}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+header,header>div,.btn,.control,#top,#bottom,.stamp,.navrow,.heading,.flex,.search,#jump,#xlinks{display:flex;align-items:center}
+header{height:59px;flex:none;gap:13px;border-bottom:1px solid var(--line);padding:0 20px;background:white}header>div{gap:10px;min-width:0}header strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}header small{font-size:12px;color:var(--muted)}.logo{width:28px;height:28px;stroke-width:1.8;color:var(--blue)}
+.brand:after{content:"";height:17px;border-right:1px solid var(--line);margin:0 3px;flex-shrink:0}.stamp{color:var(--muted);font-size:11px;letter-spacing:.025em;margin-left:auto;white-space:nowrap}
+.btn,.control{gap:6px;justify-content:center;white-space:nowrap;border-radius:6px;height:34px;padding:0 10px;font-weight:500;font-size:13px}.btn:hover,.control:hover:not(:disabled){background:var(--soft);color:var(--blue)}.outline{color:var(--blue);border:1px solid #bccfe8}.control{width:34px;padding:0}
+main{display:flex;flex:1;min-height:0;position:relative}aside{width:var(--nav);flex-shrink:0;border-right:1px solid var(--line);display:flex;flex-direction:column;background:white}
+.heading{margin:16px 16px 11px;justify-content:space-between}.heading strong{font-size:15px}.heading small{font-size:12px;color:var(--muted)}
+.search{border:1px solid #ced9e6;border-radius:7px;gap:7px;margin:0 14px;height:37px;padding:0 9px;color:var(--muted);flex-shrink:0}.search:focus-within{border-color:#5b8eda;box-shadow:0 0 0 2px var(--soft)}
+.search input{font-size:13px;border:0;background:none;min-width:0;flex:1;outline:none;color:var(--ink);padding:0}
+.search input::placeholder{color:#7a899e}kbd{font:12px sans-serif;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--muted)}
+#filters{margin:12px 14px 6px;display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap}#filters button{font-size:12px;color:#51647b;padding:4px 8px;border-radius:5px}#filters button[aria-pressed=true]{font-weight:600;color:var(--blue);background:var(--soft)}#filters button:hover{color:var(--blue)}
+nav{flex:1;overflow:auto;padding:0 10px 24px;overscroll-behavior:contain;scrollbar-width:thin}nav button{display:flex;text-align:left;align-items:center;gap:6px;width:100%;line-height:1.45;border-radius:5px;padding:7px 8px;font-size:13px}nav button:hover{background:#f1f5fb}nav button[aria-current=page]{color:var(--blue);background:var(--soft);font-weight:600}nav svg{width:14px;height:14px;color:#6c839c}nav [aria-expanded=true]>svg{transform:rotate(90deg)}
+.division{font-size:14px;font-weight:650;margin-top:7px;padding-block:9px;border-top:1px solid #eef2f6;border-radius:0}.division.on,.section.on{color:var(--blue)}.division:first-child{border:none}
+.section{font-weight:500;gap:5px;min-height:35px}.section.container{font-weight:650;color:var(--ink)}.section.container.on{color:var(--blue)}
+.num{color:var(--muted);font-size:12px;margin-left:auto;font-weight:400;white-space:nowrap}.on .num,[aria-current=page] .num{color:var(--blue)}
+.key{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.cov{font-size:11px;flex-shrink:0}.cov-ok{color:var(--blue)}.cov-part{color:var(--amber)}.cov-miss,.cov-conflict{color:var(--red)}.cov-none{color:var(--muted)}
+.leaves{margin:1px 0 4px 18px;padding-left:9px;border-left:1px solid #d9e2ee}
+.leaf{position:relative;gap:7px;font-size:12.5px;min-height:33px;overflow-wrap:anywhere}.leaf:before{position:absolute;content:'';left:-10px;width:9px;height:1px;background:#d9e2ee}
+.dot{width:6px;height:6px;flex-shrink:0;background:#3572c6;border-radius:50%}.dot.open{background:white;border:1.4px solid #c46112;width:7px;height:7px}
+.leaf.ref{color:var(--muted);font-size:12px}.ref .reftag{color:#547197;font-size:11px;white-space:nowrap}
+.legend{font-size:12px;gap:7px;color:var(--muted);padding:12px 15px;border-top:1px solid var(--line)}.legend .open{margin-left:7px}
+.matches{font-size:12px;margin:11px 9px;color:var(--muted)}.matches button{width:auto;color:var(--blue);margin-left:auto;padding:5px}
+.result{display:block;padding:10px}.result .flex{gap:8px}.result small{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+article{min-width:0;flex:1;display:flex;flex-direction:column;background:#f1f4f8}
+#top,#bottom{flex-shrink:0;gap:9px;background:#fff;min-height:50px;padding:7px 15px}#top{border-bottom:1px solid var(--line)}#bottom{border-top:1px solid var(--line);justify-content:space-between;padding-block:10px}
+#xlinks{flex-shrink:0;gap:7px;flex-wrap:wrap;background:#f8fbff;border-bottom:1px solid var(--line);padding:6px 15px;font-size:12px;color:var(--muted)}
+.xchip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:14px;background:white;border:1px solid #c7d7ee;color:var(--blue);font-size:11.5px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xchip:hover{background:var(--soft)}
+.xchip .xrel{font-weight:600;color:var(--ink)}
+.pipe{height:17px;border-left:1px solid var(--line)}#trail{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px;color:var(--muted)}
+#trail b{font-weight:600;color:var(--ink)}#pos{font-size:12px;color:var(--muted);white-space:nowrap}
+#map{margin-left:auto;color:var(--blue)}#pill{min-width:43px;text-align:center;background:var(--soft);color:var(--blue);font-size:12px;border-radius:4px;padding:3px 7px;white-space:nowrap}#pill[data-kind=未検証]{background:#fff1df;color:var(--amber)}
+#area{flex:1;position:relative;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;padding:20px 22px}
+figure{margin:auto;flex:none;position:relative;box-shadow:0 2px 5px #25385814,0 9px 26px #2538580d;outline:1px solid #dde3ec;background:white}
+canvas,iframe#pdfFrame,#spots{display:block;width:100%;height:100%;position:absolute;inset:0;border:0}
+#spots{pointer-events:none}#spots a{pointer-events:auto;position:absolute;border-radius:3px;border:1px solid transparent}#spots a:hover,#spots a:focus-visible{background:#3076dd16;border-color:#3979cf;box-shadow:0 0 0 1px #fff8}
+#note{color:var(--muted);text-align:center;font-size:12px;padding:0 12px 12px}
+#jump{justify-content:center;gap:7px;font-size:13px;color:var(--muted)}
+#jump input{width:49px;height:31px;border:1px solid #c7d4e5;border-radius:5px;background:white;color:var(--ink);font-weight:600;text-align:center;font-size:14px}
+#jump button{border:1px solid var(--line);color:var(--ink)}#zoom{width:56px;font-size:12px;padding:0}.tools,.left{gap:3px;flex:1}.tools{justify-content:end}.tools .pipe{margin:0 5px}
+#veil{display:none}#treeclose{display:none}body.fold aside{display:none}
+@media(max-width:1050px){header{padding:0 11px;gap:7px}#area{padding:12px}#bottom,#top{padding:6px 9px;gap:6px}.wide{display:none}.btn{padding:0 7px}.left .btn span{display:none}}
+@media(max-width:850px){
+header{height:51px}header strong{font-size:14px}.brand:after,header small,.stamp,#top .pipe{display:none}header .brand{margin-right:auto}header>div{gap:6px}.logo{width:23px}header .btn{font-size:12px}
+aside{position:absolute;left:0;top:0;bottom:0;width:min(360px,93vw);z-index:5;box-shadow:2px 4px 22px #1d354424}#veil{display:block;position:absolute;inset:0;background:#162b4859;z-index:4}body.fold #veil{display:none}#paper{touch-action:manipulation}#note{padding-bottom:10px}
+#treeclose{display:flex}#jump{gap:4px}#bottom{flex-wrap:wrap}.tools{flex:none}.left{flex:1}#map{font-size:12px}
+}
+@media(max-width:560px){header .btn svg{display:none}header .btn{padding:0 6px}#top{font-size:12px}#pos,#pill{font-size:11px}#map{font-size:0;gap:0;width:30px}#map svg{width:17px}#trail{font-size:12px}#bottom{gap:3px}.left{display:none}.tools .pipe,.tools #full{display:none}#zoom{width:46px}#note{font-size:11px}#area{padding:7px}.control{width:31px}#jump input{width:39px}}
+@media(max-height:550px){header{display:none}#note{display:none}#top,#bottom{min-height:35px;padding-block:2px}#area{padding:6px}#top .control,#bottom .control{height:28px}}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6L8 16m2-11H5v14h14v-5"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+<symbol id="treeIcon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="6" rx="1"/><path d="M12 8v5m-7 4v-4h14v4"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="fit" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 12h6m-3-3 3 3-3 3m15-3h-6m3-3-3 3 3 3"/></symbol>
+</defs></svg>
+<header>
+<div class="brand"><svg class="logo" viewBox="0 0 32 32"><path d="M6 6h20v16H6zM3 26h26M10 17l4-4 4 2 5-6"/></svg><strong id="brandTitle">理解用資料</strong></div>
+<div class="wide">理解用資料 <small id="edition"></small></div>
+<div class="stamp" id="stamp"></div>
+<a id="facts" class="btn" href="#" target="_blank" rel="noopener">調査の問い<svg><use href="#arrow"/></svg></a>
+<a id="origin" class="btn outline" target="_blank" rel="noopener">元のPDF<svg><use href="#arrow"/></svg></a>
+</header>
+<main>
+<button id="veil" aria-label="目次を閉じる"></button>
+<aside id="side">
+<div class="heading"><strong>ページ目次</strong><small id="count"></small><button id="treeclose" class="control" aria-label="閉じる">✕</button></div>
+<label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" id="query" aria-label="PDF内を検索" placeholder="項目名・本文・ページを検索"><kbd>/</kbd></label>
+<div id="filters"></div>
+<nav id="nav" aria-label="PDFのロジックツリー"></nav>
+<div class="legend flex"><i class="dot"></i>事実 <i class="dot open"></i>未検証 <span id="stats" class="num"></span></div>
+</aside>
+<article>
+<div id="top"><button class="control" id="toggle" title="ページ目次の表示・非表示" aria-label="ページ目次の表示・非表示" aria-controls="side"><svg><use href="#panel"/></svg></button><span class="pipe"></span>
+<div id="trail" aria-live="polite"></div><span id="pos"></span><span id="pill"></span>
+<button id="map" class="btn" title="この分類の目次へ" aria-label="この分類の目次へ"><svg><use href="#treeIcon"/></svg>分類図</button></div>
+<div id="xlinks" hidden></div>
+<div id="area"><figure id="paper"><iframe id="pdfFrame" title="理解用PDF" hidden></iframe><div id="spots"></div></figure></div>
+<div id="note"></div>
+<div id="bottom">
+<div class="left flex"><button class="btn" id="back" title="閲覧履歴を戻る" aria-label="閲覧履歴を戻る"><svg viewBox="0 0 24 24"><path d="M4 5v7h7M4 12l4-4a8 8 0 1 1-1 11"/></svg><span>直前のページ</span></button></div>
+<form id="jump"><button type="button" class="control" id="earlier" title="前のページ（←）" aria-label="前のページ"><svg><use href="#prev"/></svg></button><input id="page" inputmode="numeric" autocomplete="off" aria-label="ページ番号"><span id="total"></span><button type="button" class="control" id="later" title="次のページ（→）" aria-label="次のページ"><svg><use href="#next"/></svg></button></form>
+<div class="tools flex"><button id="less" class="control" aria-label="縮小" title="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="zoom" class="btn" title="全体表示に戻す">100%</button>
+<button id="more" class="control" aria-label="拡大" title="拡大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="size" class="control" title="全体表示" aria-label="全体表示"><svg><use href="#fit"/></svg></button>
+<span class="pipe"></span><button id="full" class="control" title="全画面表示" aria-label="全画面表示"><svg><use href="#expand"/></svg></button></div>
+</div></article></main>
+<script id="pdf" type="application/octet-stream">__PDF__</script>
+<script id="viewer" type="application/octet-stream">__VIEWER__</script>
+<script id="worker" type="application/octet-stream">__WORKER__</script>
+<script id="license" type="application/octet-stream">__LICENSE__</script>
+<script>
+const data=__CASE_DATA__;
+const $=id=>document.getElementById(id),{trees,branches_flat,pages,cross_links}=data;
+const of=n=>pages[n-1];
+const branchById=Object.fromEntries(branches_flat.map(b=>[b.id,b]));
+const valid=n=>Number.isInteger(n)&&n>=1&&n<=pages.length;
+const read=()=>Number(location.hash.match(/^#(?:p|page=)?([0-9]+)$/)?.[1])||1;
+let current=valid(read())?read():1,scale=1,filter='すべて',openedTrees=new Set(),openedBranches=new Set(),depth=0,sequence=0,drawTask,pdfBlobUrl='';
+const small=matchMedia('(max-width:850px)');
+
+const COV_META={
+  '確認済':['●','cov-ok'],
+  '一部確認':['◐','cov-part'],
+  '未確認':['○','cov-miss'],
+  '未調査':['◇','cov-none'],
+  '矛盾あり':['▲','cov-conflict']
+};
+const REL_LABEL={
+  impacts_financials:'財務影響',
+  funding_source:'資金源',
+  shared_counterparty:'共通相手先',
+  contradicts:'反証・矛盾',
+  causal_link:'因果関係',
+  prerequisite:'前提',
+  see_also:'関連参照'
+};
+
+function make(tag,cls='',title=''){
+  const e=document.createElement(tag);e.className=cls;e.textContent=title;return e;
+}
+const norm=s=>(s||'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+function arrow(){const i=make('i','flex');i.innerHTML='<svg><use href="#next"/></svg>';return i.firstChild;}
+function bullet(p){const i=make('i','dot'+(p.badge==='未検証'?' open':''));i.title=p.badge;return i;}
+function covBadge(cov){
+  const [sym,cls]=COV_META[cov]||['◇','cov-none'];
+  const s=make('span','cov '+cls,sym);s.title=cov;return s;
+}
+function ancestorsOf(bid){
+  const out=[];let cur=branchById[bid];
+  while(cur){out.push(cur);cur=cur.parent_id?branchById[cur.parent_id]:null;}
+  return out.reverse();
+}
+function targetButton(cls,n){
+  const p=of(n),b=make('button',cls);b.dataset.page=n;
+  if(n===current&&!cls.includes('ref'))b.setAttribute('aria-current','page');
+  b.title='p.'+n+'　'+p.label+'　'+p.badge;
+  b.onclick=()=>{go(n);if(small.matches)fold(true);};
+  return b;
+}
+
+function collectDescIds(node,out){
+  for(const c of node.children||[]){out.add(c.id);collectDescIds(c,out);}
+  return out;
+}
+
+function renderBranch(node,container,activeAncIds){
+  const active=activeAncIds.has(node.id);
+  const hasNav=Boolean(node.nav_pages&&node.nav_pages.length);
+  const head=targetButton('section'+(node.is_container?' container':'')+(active?' on':''),node.nav_page);
+  if(!hasNav)head.removeAttribute('aria-current');
+  const show=openedBranches.has(node.id);
+  head.style.paddingLeft=(12+node.depth*14)+'px';
+  head.setAttribute('aria-expanded',String(show));
+  head.append(arrow(),covBadge(node.coverage),make('span','key',node.code),make('span','',node.label),make('span','num','p.'+node.nav_page));
+  head.onclick=()=>{
+    if(current===node.nav_page){show?openedBranches.delete(node.id):openedBranches.add(node.id);listTree();}
+    else go(node.nav_page);
+  };
+  container.append(head);
+  if(!show)return;
+  for(const child of node.children||[]){
+    renderBranch(child,container,activeAncIds);
+  }
+  const descIds=collectDescIds(node,new Set());
+  const ownAndRef=(node.items||[]).filter(n=>!descIds.has(of(n).branch_id));
+  if(ownAndRef.length){
+    const leaves=make('div','leaves');
+    leaves.style.marginLeft=(18+node.depth*14)+'px';
+    for(const n of ownAndRef){
+      const p=of(n),ref=p.branch_id!==node.id,li=targetButton('leaf'+(ref?' ref':''),n);
+      li.append(ref?make('span','reftag','参照'):bullet(p),make('span','',p.label),make('span','num','p.'+n));
+      leaves.append(li);
+    }
+    container.append(leaves);
+  }
+}
+
+const hasBothUnvAndQ=pages.some(p=>p.role==='未検証')&&pages.some(p=>p.role==='疑問');
+const leafBranchCount=branches_flat.filter(b=>!b.is_container).length||branches_flat.length;
+const filterDefs=hasBothUnvAndQ
+  ?[['すべて',()=>true],['目次',p=>p.role==='目次'],['事実',p=>p.role==='事実'],['未検証',p=>p.role==='未検証'],['疑問',p=>p.role==='疑問']]
+  :[['すべて',()=>true],['目次',p=>p.role==='目次'],['事実',p=>p.role==='事実'],['未検証・疑問',p=>p.badge==='未検証']];
+for(const [label] of filterDefs){
+  const btn=make('button','',label);
+  btn.onclick=()=>{filter=label;listTree();$('nav').scrollTop=0;};
+  $('filters').append(btn);
+}
+
+function listTree(){
+  const nav=$('nav'),old=nav.scrollTop;
+  nav.replaceChildren();
+  const words=$('query').value.trim().split(/\s+/).map(norm).filter(Boolean);
+  [...$('filters').children].forEach(btn=>btn.setAttribute('aria-pressed',String(filter===btn.textContent)));
+  if(words.length||filter!=='すべて'){
+    const pred=(filterDefs.find(([lbl])=>lbl===filter)||filterDefs[0])[1];
+    const found=pages.filter(p=>{
+      if(!pred(p))return false;
+      const b=branchById[p.branch_id];
+      const t=norm((b?b.tree+' '+b.code+' '+b.label:'')+' '+p.label+' '+(p.question_ids||[]).join(' ')+' '+p.text);
+      return words.every(w=>/^p\.?\d+$/.test(w)?p.n===Number(w.replace(/^p\.?/,'')):t.includes(w)||w===String(p.n));
+    });
+    $('count').textContent='該当 '+found.length+' / 全'+pages.length+'ページ';
+    const summary=make('div','matches flex',found.length+'ページ');
+    const reset=make('button','','クリア');reset.onclick=clearSearch;summary.append(reset);nav.append(summary);
+    for(const p of found){
+      const b=targetButton('result',p.n),line=make('div','flex');
+      line.append((p.role==='目次'||p.role==='表紙')?make('span','',p.role):bullet(p),make('span','',p.label),make('span','num','p.'+p.n));
+      const br=branchById[p.branch_id];
+      b.append(line,make('small','',br?(br.tree+' › '+br.code+' '+br.label):p.role));
+      nav.append(b);
+    }
+    if(!found.length)nav.append(make('p','matches','検索語や区分を変えてください。'));
+  }else{
+    $('count').textContent=leafBranchCount+'枝・全'+pages.length+'ページ';
+    if(pages.length&&pages[0].role==='表紙'){
+      const covBtn=targetButton('division'+(current===1?' on':''),1);
+      covBtn.append(make('span','','表紙　'+pages[0].label),make('span','num','p.1'));
+      nav.append(covBtn);
+    }
+    const curPage=of(current);
+    const activeAnc=ancestorsOf(curPage.branch_id);
+    const activeAncIds=new Set(activeAnc.map(x=>x.id));
+    const activeTree=activeAnc[0]?.tree;
+    for(const t of trees){
+      const on=t.label===activeTree;
+      const h=make('button','division'+(on?' on':''));
+      const open=openedTrees.has(t.label);
+      h.append(arrow(),make('span','',t.code+'　'+t.label),make('span','num',t.branch_count+'枝'));
+      h.setAttribute('aria-expanded',String(open));
+      h.onclick=()=>{
+        if(open){openedTrees.delete(t.label);listTree();}
+        else if(t.branches.length){go(t.branches[0].nav_page);}
+      };
+      nav.append(h);
+      if(!open)continue;
+      for(const rootBr of t.branches){
+        renderBranch(rootBr,nav,activeAncIds);
+      }
+    }
+  }
+  nav.scrollTop=old;
+}
+
+function clearSearch(){$('query').value='';filter='すべて';selectCurrent();}
+function selectCurrent(){
+  const p=of(current);
+  const anc=ancestorsOf(p.branch_id);
+  openedTrees=new Set(anc.length?[anc[0].tree]:[]);
+  openedBranches=new Set(anc.map(x=>x.id));
+  listTree();
+  const node=$('nav').querySelector('[aria-current=page]');
+  if(node)node.scrollIntoView({block:'nearest'});
+}
+function fold(v){document.body.classList.toggle('fold',v);$('toggle').setAttribute('aria-expanded',String(!v));}
+function go(n){
+  if(!valid(n))return;
+  if(n!==current){depth++;history.pushState({n,depth},'','#p'+n);}
+  show(n);
+}
+
+function renderCrossLinks(p){
+  const bar=$('xlinks');
+  bar.replaceChildren();
+  const qset=new Set(p.question_ids||[]);
+  const relevant=(cross_links||[]).filter(cl=>
+    cl.from_id===p.branch_id||cl.to_id===p.branch_id||qset.has(cl.from_id)||qset.has(cl.to_id)
+  );
+  if(!relevant.length){bar.hidden=true;return;}
+  bar.hidden=false;
+  bar.append(make('span','','横断リンク:'));
+  for(const cl of relevant){
+    const outgoing=cl.from_id===p.branch_id||qset.has(cl.from_id);
+    const dest=outgoing?cl.to_page:cl.from_page;
+    const lbl=outgoing?cl.to_label:cl.from_label;
+    if(!valid(dest))continue;
+    const chip=make('button','xchip');
+    chip.title=cl.note+' (p.'+dest+')';
+    chip.append(make('span','xrel',REL_LABEL[cl.relation]||cl.relation),document.createTextNode(' '+(outgoing?'→':'←')+' '+lbl+' p.'+dest));
+    chip.onclick=()=>go(dest);
+    bar.append(chip);
+  }
+}
+
+function bytes(id){
+  const raw=$(id).textContent.trim();
+  return raw?Uint8Array.from(atob(raw),c=>c.charCodeAt(0)):new Uint8Array(0);
+}
+function getPdfBaseUrl(){
+  if(data.standalone){
+    if(!pdfBlobUrl){
+      const b=bytes('pdf');
+      if(b.length)pdfBlobUrl=URL.createObjectURL(new Blob([b],{type:'application/pdf'}));
+    }
+    return pdfBlobUrl;
+  }
+  return data.pdf_src;
+}
+
+function show(n){
+  current=n;
+  const p=of(n),anc=ancestorsOf(p.branch_id),b=branchById[p.branch_id],isMap=p.role==='目次';
+  if(isMap)scale=1;
+  $('page').value=n;$('earlier').disabled=n===1;$('later').disabled=n===pages.length;$('back').disabled=!depth;
+  $('pos').textContent=p.position;$('pill').textContent=$('pill').dataset.kind=p.badge;
+  const trailNodes=[];
+  if(p.role==='表紙'){
+    trailNodes.push(make('b','',p.label));
+  }else if(anc.length){
+    trailNodes.push(document.createTextNode(anc[0].tree+'  ›  '));
+    for(let i=0;i<anc.length-1;i++){
+      trailNodes.push(document.createTextNode(anc[i].label+'  ›  '));
+    }
+    const last=anc[anc.length-1];
+    trailNodes.push(make('b','',last.code+' '+last.label));
+  }
+  $('trail').replaceChildren(...trailNodes);
+  const basePdf=getPdfBaseUrl();
+  $('origin').href=basePdf?(basePdf+'#page='+n):'#';
+  if(data.research_url){
+    $('facts').hidden=false;
+    const anchor=p.question||p.branch_id||'';
+    $('facts').href=anchor?(data.research_url+'#'+anchor):data.research_url;
+    $('facts').title='このページに対応する調査の問いを開く';
+  }else{
+    $('facts').hidden=true;
+  }
+  $('note').textContent=isMap?'図の分野名・分類名・項目名をクリックすると、該当ページに移動します。':(small.matches?'ダブルタップで拡大・縮小':'');
+  $('note').hidden=!isMap&&!small.matches;
+  $('map').disabled=isMap||p.role==='表紙';$('map').onclick=()=>{clearSearch();go(p.section);};
+  $('spots').replaceChildren();
+  for(const [dest,x,y,w,h] of p.areas){
+    if(!valid(dest))continue;
+    const a=make('a');a.href='#p'+dest;a.title='p.'+dest+'　'+of(dest).label;a.setAttribute('aria-label',a.title);
+    Object.assign(a.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%'});
+    a.onclick=e=>{e.preventDefault();if(dest===current)selectCurrent();else go(dest);};
+    $('spots').append(a);
+  }
+  renderCrossLinks(p);
+  document.title='p.'+n+'　'+p.label+'｜'+data.title;
+  $('paper').setAttribute('aria-label',document.title);
+  selectCurrent();$('area').scrollTo(0,0);layout();
+}
+
+function moduleURL(id){return URL.createObjectURL(new Blob([bytes(id)],{type:'text/javascript'}));}
+const loaded=data.has_pdfjs?(async()=>{
+  await import(moduleURL('worker'));
+  const pdfjs=await import(moduleURL('viewer'));
+  const src=data.standalone?{data:bytes('pdf')}:{url:data.pdf_src};
+  return await pdfjs.getDocument({...src,useWorkerFetch:false,isEvalSupported:false,useSystemFonts:false}).promise;
+})().catch(err=>{console.warn(err);return null;}):Promise.resolve(null);
+
+let last='',timer;
+function layout(){
+  const a=$('area'),s=getComputedStyle(a),w=a.clientWidth-2*parseFloat(s.paddingLeft),h=a.clientHeight-2*parseFloat(s.paddingTop);
+  const width=Math.min(w,h*16/9)*scale;
+  if(width<1)return;
+  Object.assign($('paper').style,{width:width+'px',height:(width*9/16)+'px'});
+  $('zoom').textContent=Math.round(scale*100)+'%';$('less').disabled=scale<=1;$('more').disabled=scale>=4;
+  if(!data.has_pdfjs){
+    const oldFrame=$('pdfFrame');
+    const url=getPdfBaseUrl();
+    const target=url?(url+'#page='+current+'&toolbar=0&navpanes=0&view=Fit'):'';
+    if(target&&oldFrame.dataset.page!==String(current)){
+      const fresh=document.createElement('iframe');
+      fresh.id='pdfFrame';
+      fresh.title='理解用PDF';
+      fresh.src=target;
+      fresh.dataset.page=String(current);
+      oldFrame.replaceWith(fresh);
+      $('paper').dataset.mode='iframe';
+      $('paper').dataset.shown=String(current);
+    }
+    return;
+  }
+  const px=Math.min(5760,Math.ceil(width*Math.max(1.6,devicePixelRatio)));
+  const key=current+'-'+px;if(key===last)return;last=key;
+  clearTimeout(timer);const token=++sequence;
+  drawTask?.cancel();
+  timer=setTimeout(()=>paint(current,px,token),25);
+}
+async function paint(n,w,token){
+  try{
+    const pdf=await loaded;
+    if(!pdf)throw new Error('PDFを読み込めませんでした。');
+    const page=await pdf.getPage(n);
+    if(token!==sequence)return;
+    const viewport=page.getViewport({scale:w/page.getViewport({scale:1}).width});
+    const canvas=make('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+    const task=page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport});
+    drawTask=task;await task.promise;
+    if(token!==sequence)return;
+    drawTask=null;
+    $('paper').querySelector('canvas')?.remove();$('paper').prepend(canvas);
+    $('pdfFrame').hidden=true;$('paper').dataset.mode='pdf';
+  }catch(e){
+    if(token!==sequence)return;
+    console.warn(e);
+    const frame=$('pdfFrame'),url=getPdfBaseUrl();
+    if(url){frame.hidden=false;frame.src=url+'#page='+n+'&toolbar=0&navpanes=0&view=Fit';}
+    $('paper').dataset.mode='iframe';
+  }
+  $('paper').dataset.shown=n;
+}
+function zoom(n){scale=Math.max(1,Math.min(4,n));layout();if(scale===1)$('area').scrollTo(0,0);}
+
+$('brandTitle').textContent=data.title;
+$('edition').textContent=[data.revision,data.as_of].filter(Boolean).join(' ・ ');
+$('stamp').textContent=(data.example?'架空の記入例 ・ ':'')+data.access;
+$('count').textContent=leafBranchCount+'枝・全'+pages.length+'ページ';
+$('total').textContent='/ '+pages.length;
+$('stats').textContent='事実 '+pages.filter(x=>x.badge==='事実').length+'　未検証 '+pages.filter(x=>x.badge==='未検証').length;
+$('query').oninput=()=>{listTree();$('nav').scrollTop=0;};
+$('treeclose').onclick=$('veil').onclick=()=>fold(true);
+$('toggle').onclick=()=>fold(!document.body.classList.contains('fold'));
+$('earlier').onclick=()=>go(current-1);$('later').onclick=()=>go(current+1);
+$('back').onclick=()=>{if(depth)history.back();};
+$('jump').onsubmit=e=>{e.preventDefault();let n=Number($('page').value);if(valid(n))go(n);$('page').value=current;$('page').blur();};
+$('page').onfocus=e=>e.target.select();
+$('size').onclick=$('zoom').onclick=()=>zoom(1);$('less').onclick=()=>zoom(scale-.25);$('more').onclick=()=>zoom(scale+.25);
+$('full').hidden=!document.fullscreenEnabled;
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+function magnify(e){
+  if(e.target.tagName==='A')return;
+  const area=$('area'),paper=$('paper'),r=paper.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  if(scale!==1){zoom(1);return;}
+  zoom(small.matches?2.5:2);
+  area.scrollTo(x*paper.clientWidth-area.clientWidth/2,y*paper.clientHeight-area.clientHeight/2);
+}
+let lastTouch=0;
+$('paper').ondblclick=e=>{if(Date.now()-lastTouch>500)magnify(e);};
+$('paper').addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch')return;
+  if(Date.now()-lastTouch<300)magnify(e);
+  lastTouch=Date.now();
+});
+window.addEventListener('keydown',e=>{
+  if(e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==='Escape'){if(e.target===$('query')){clearSearch();$('query').blur();}else if(small.matches)fold(true);else zoom(1);return;}
+  if(e.target.matches('input'))return;
+  const actions={ArrowLeft:()=>go(current-1),ArrowRight:()=>go(current+1),PageUp:()=>go(current-1),PageDown:()=>go(current+1),Home:()=>go(1),End:()=>go(pages.length),'+':()=>zoom(scale+.25),'-':()=>zoom(scale-.25),'/':()=>{fold(false);$('query').focus();}};
+  if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]();}
+});
+history.replaceState({n:current,depth},'',location.href);
+window.addEventListener('popstate',()=>{const n=read();if(valid(n)){depth=history.state?.depth||0;show(n);}});
+new ResizeObserver(layout).observe($('area'));
+small.addEventListener('change',()=>fold(small.matches));fold(small.matches);show(current);
+</script>
+</body></html>

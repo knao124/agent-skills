@@ -1,0 +1,15 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: slides.input
+id: IN5
+data:
+  task: 図表
+  request: 上期配信数を2本の棒で示す。注記を添える。
+  materials:
+  - title: つばめ通信　配信年報
+    revision: 第2版
+    access: 社内
+    text: 8ページ　国内SMSの上期配信数は2024年が100万通、2025年が120万通。9ページ　取消分を含む。請求対象の通数は別集計。
+  target_format: pptx

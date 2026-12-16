@@ -1,0 +1,1350 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: understanding.output v2.0
+type: object
+additionalProperties: false
+required:
+- schema_version
+- kind
+- example
+- id
+- revision
+- access
+- input_id
+- input_revision
+- state
+- files
+- checks
+- remaining
+properties:
+  schema_version:
+    enum:
+    - '1.0'
+    - '2.0'
+  kind:
+    const: understanding.output
+  example:
+    type: boolean
+    description: trueは教材。実ファイルや承認の証明には使えない。
+  id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  revision:
+    type: string
+    pattern: \S
+  access:
+    type: string
+    enum:
+    - 公開
+    - 社内
+    - 限定
+  input_id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  input_revision:
+    type: string
+    pattern: \S
+  state:
+    type: string
+    enum:
+    - 完了
+    - 確認待ち
+    - 入力不足
+    - 要修正
+  files:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/File'
+  checks:
+    type: array
+    minItems: 0
+    items:
+      $ref: '#/$defs/Check'
+  remaining:
+    type: array
+    minItems: 0
+    items:
+      type: string
+      pattern: \S
+    uniqueItems: true
+  data:
+    type: object
+    additionalProperties: false
+    required:
+    - pages
+    - gaps
+    properties:
+      pages:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/StudyPage'
+      gaps:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Gap'
+      evidence:
+        $ref: '#/$defs/Evidence'
+      omissions:
+        type: array
+        minItems: 0
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - reason
+          - locator
+          properties:
+            id:
+              type: string
+              pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+            reason:
+              type: string
+              pattern: \S
+            locator:
+              type: string
+              pattern: \S
+      consolidations:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            total:
+              type: string
+              pattern: \S
+            segments:
+              type: array
+              items:
+                type: string
+                pattern: \S
+              minItems: 1
+            adjustment:
+              type: string
+              pattern: \S
+          required:
+          - total
+          - segments
+          - adjustment
+        minItems: 1
+  resume_when:
+    type: string
+    pattern: \S
+  usable:
+    type: string
+    pattern: \S
+allOf:
+- if:
+    properties:
+      state:
+        const: 完了
+    required:
+    - state
+  then:
+    required:
+    - data
+    properties:
+      checks:
+        minItems: 1
+        contains:
+          properties:
+            result:
+              const: 合格
+        items:
+          properties:
+            result:
+              enum:
+              - 合格
+              - 対象外
+- if:
+    properties:
+      state:
+        const: 確認待ち
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 入力不足
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+- if:
+    properties:
+      state:
+        const: 要修正
+    required:
+    - state
+  then:
+    required:
+    - resume_when
+    - usable
+    properties:
+      remaining:
+        minItems: 1
+$defs:
+  File:
+    type: object
+    additionalProperties: false
+    required:
+    - format
+    - path
+    properties:
+      format:
+        type: string
+        enum:
+        - pptx
+        - pdf
+        - md
+        - html
+        - svg
+        - png
+        - yaml
+        - txt
+      path:
+        type: string
+        pattern: \S
+  Check:
+    type: object
+    additionalProperties: false
+    required:
+    - item
+    - result
+    - detail
+    properties:
+      item:
+        type: string
+        pattern: \S
+      result:
+        type: string
+        enum:
+        - 合格
+        - 不合格
+        - 未実施
+        - 対象外
+      detail:
+        type: string
+        pattern: \S
+  StudyPage:
+    type: object
+    additionalProperties: false
+    required:
+    - page
+    - title
+    - message
+    - bullets
+    - visual
+    - caveats
+    - role
+    properties:
+      page:
+        type: integer
+        minimum: 1
+      title:
+        type: string
+        pattern: \S
+      subtitle:
+        type: string
+        pattern: \S
+      as_of:
+        type: string
+        pattern: \S
+      message:
+        type: string
+        pattern: \S
+      bullets:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      visual:
+        $ref: '#/$defs/Visual'
+      caveats:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      role:
+        type: string
+        enum:
+        - 表紙
+        - 目次
+        - 事実
+        - 未検証
+        - 疑問
+      branch_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      links:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Link'
+      question_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      fact_ids:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      badge:
+        type: string
+        enum:
+        - 事実
+        - 未検証
+      position:
+        type: string
+        pattern: ^[1-9][0-9]*/[1-9][0-9]*$
+      tier_rollup:
+        type: boolean
+    allOf:
+    - if:
+        not:
+          properties:
+            role:
+              const: 表紙
+          required:
+          - role
+      then:
+        required:
+        - branch_id
+    - if:
+        properties:
+          role:
+            const: 目次
+        required:
+        - role
+      then:
+        required:
+        - links
+        properties:
+          visual:
+            properties:
+              type:
+                const: ツリー
+    - if:
+        properties:
+          role:
+            const: 事実
+        required:
+        - role
+      then:
+        required:
+        - question_ids
+        - fact_ids
+        - badge
+        - position
+        properties:
+          badge:
+            const: 事実
+          fact_ids:
+            minItems: 1
+    - if:
+        properties:
+          role:
+            const: 未検証
+        required:
+        - role
+      then:
+        required:
+        - question_ids
+        - fact_ids
+        - badge
+        - position
+        properties:
+          badge:
+            const: 未検証
+          fact_ids:
+            minItems: 1
+    - if:
+        properties:
+          role:
+            const: 疑問
+        required:
+        - role
+      then:
+        required:
+        - question_ids
+        - fact_ids
+        - badge
+        - position
+        properties:
+          badge:
+            const: 未検証
+  Visual:
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - reason
+    properties:
+      type:
+        type: string
+        enum:
+        - ツリー
+        - 棒
+        - 折れ線
+        - 増減
+        - 構成比
+        - 表
+        - 商流
+        - 時系列
+        - 原文
+        - 文章
+        - 複合
+        - 通期PL
+        - 上期費用構成
+        - 部門利益増減
+      reason:
+        type: string
+        pattern: \S
+      title:
+        type: string
+        pattern: \S
+      series:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      source_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      excerpt:
+        type: string
+        pattern: \S
+      omit_reason:
+        type: string
+        pattern: \S
+      panel:
+        type: integer
+        minimum: 1
+        maximum: 4
+      rounding_allowance:
+        type: number
+        minimum: 0
+        maximum: 1
+      steps:
+        type: array
+        minItems: 2
+        maxItems: 5
+        items:
+          type: object
+          required:
+          - label
+          - text
+          additionalProperties: false
+          properties:
+            label:
+              type: string
+              pattern: \S
+            text:
+              type: string
+              pattern: \S
+            highlight:
+              type: boolean
+      display_values:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+    dependentRequired:
+      excerpt:
+      - source_id
+      source_id:
+      - excerpt
+      display_values:
+      - series
+    allOf:
+    - if:
+        properties:
+          type:
+            const: 原文
+        required:
+        - type
+      then:
+        required:
+        - excerpt
+        - source_id
+    - if:
+        properties:
+          type:
+            enum:
+            - 商流
+            - 時系列
+      then:
+        required:
+        - steps
+    - if:
+        properties:
+          type:
+            const: 通期PL
+      then:
+        required:
+        - series
+        - panel
+    - if:
+        properties:
+          type:
+            enum:
+            - 部門利益増減
+            - 上期費用構成
+      then:
+        required:
+        - series
+  Link:
+    type: object
+    additionalProperties: false
+    required:
+    - label
+    - page
+    properties:
+      label:
+        type: string
+        pattern: \S
+      page:
+        type: integer
+        minimum: 1
+      target_role:
+        type: string
+        enum:
+        - 目次
+        - 事実
+        - 未検証
+        - 疑問
+  Gap:
+    type: object
+    additionalProperties: false
+    required:
+    - question_id
+    - question
+    - period
+    - purpose
+    - checked
+    - request
+    properties:
+      question_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      question:
+        type: string
+        pattern: \S
+      period:
+        type: string
+        pattern: \S
+      purpose:
+        type: string
+        pattern: \S
+        description: 答えが分かれば何を区別できるか。
+      checked:
+        type: string
+        pattern: \S
+      request:
+        type: string
+        pattern: \S
+        description: 誰の、どの期間の、どの内訳が必要か。
+  Evidence:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - revision
+    - as_of
+    - scope
+    - sources
+    - branches
+    - facts
+    - questions
+    - reading_order
+    - highlights
+    anyOf:
+    - required:
+      - analysis
+    - required:
+      - domain_pack
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      revision:
+        type: string
+        pattern: \S
+      as_of:
+        type: string
+        format: date
+      scope:
+        type: string
+        pattern: \S
+      sources:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Source'
+      branches:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Branch'
+      facts:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Fact'
+      questions:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Question'
+      reading_order:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      highlights:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      analysis:
+        enum:
+        - 一般
+        - 企業分析
+      domain_pack:
+        type: string
+        pattern: ^(?:custom:)?[a-z][a-z0-9_-]{0,63}$
+      overlays:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      design_ref:
+        type: string
+        pattern: \S
+      orientation:
+        $ref: '#/$defs/Orientation'
+      scope_decisions:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/ScopeDecision'
+      cross_links:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/CrossLink'
+      tree_changes:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/TreeChange'
+  Orientation:
+    type: object
+    additionalProperties: false
+    required:
+    - summary
+    - boundary
+    - entities
+    properties:
+      summary:
+        type: string
+        pattern: \S
+      boundary:
+        type: string
+        pattern: \S
+      entities:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Entity'
+  Entity:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - name
+    - kind
+    - tier
+    - tier_reason
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      name:
+        type: string
+        pattern: \S
+      kind:
+        type: string
+        pattern: \S
+        description: segment, subsidiary, business, framework, module, player 等の対象種別
+      parent_entity_id:
+        anyOf:
+        - type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        - type: 'null'
+      segment:
+        type: string
+        pattern: \S
+      tier:
+        type: string
+        enum:
+        - core
+        - supporting
+        - minor
+      tier_reason:
+        type: string
+        pattern: \S
+      overlay:
+        type: string
+        pattern: \S
+  BoundaryRule:
+    type: object
+    additionalProperties: false
+    required:
+    - unit
+    - split_example
+    - keep_example
+    properties:
+      unit:
+        type: string
+        pattern: \S
+      split_example:
+        type: string
+        pattern: \S
+      keep_example:
+        type: string
+        pattern: \S
+  ScopeDecision:
+    type: object
+    additionalProperties: false
+    required:
+    - target_id
+    - target_kind
+    - disposition
+    - reason
+    properties:
+      target_id:
+        type: string
+        pattern: \S
+      target_kind:
+        type: string
+        enum:
+        - backbone_slot
+        - entity
+        - branch
+        - question
+        - gap
+      disposition:
+        type: string
+        enum:
+        - active
+        - subsumed
+        - deferred
+        - excluded
+        - pending_prereq
+        - merged
+      reason:
+        type: string
+        pattern: \S
+      subsumed_by:
+        type: string
+        pattern: \S
+      evidence_refs:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      prerequisite_question_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+    allOf:
+    - if:
+        properties:
+          disposition:
+            const: excluded
+        required:
+        - disposition
+      then:
+        required:
+        - evidence_refs
+    - if:
+        properties:
+          disposition:
+            const: pending_prereq
+        required:
+        - disposition
+      then:
+        required:
+        - prerequisite_question_id
+    - if:
+        properties:
+          disposition:
+            enum:
+            - subsumed
+            - merged
+        required:
+        - disposition
+      then:
+        required:
+        - subsumed_by
+  CrossLink:
+    type: object
+    additionalProperties: false
+    required:
+    - from_id
+    - to_id
+    - relation
+    - note
+    properties:
+      from_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      to_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      relation:
+        type: string
+        enum:
+        - impacts_financials
+        - funding_source
+        - shared_counterparty
+        - contradicts
+        - causal_link
+        - prerequisite
+        - see_also
+      note:
+        type: string
+        pattern: \S
+  TreeChange:
+    type: object
+    additionalProperties: false
+    required:
+    - action
+    - target_id
+    - reason
+    properties:
+      action:
+        type: string
+        enum:
+        - add_branch
+        - split_question
+        - merge_question
+        - refine_question
+        - reclassify_tier
+        - mark_out_of_scope
+      target_id:
+        type: string
+        pattern: \S
+      from_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      to_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      trigger_fact_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      reason:
+        type: string
+        pattern: \S
+  Source:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - title
+    - revision
+    - locator
+    - access
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      title:
+        type: string
+        pattern: \S
+      revision:
+        type: string
+        pattern: \S
+      locator:
+        type: string
+        pattern: \S
+      access:
+        type: string
+        enum:
+        - 公開
+        - 社内
+        - 限定
+      quote:
+        type: string
+        pattern: \S
+      location:
+        type: string
+        pattern: \S
+      physical:
+        type: integer
+        minimum: 1
+      sha256:
+        type: string
+        pattern: ^[0-9a-f]{64}$
+    anyOf:
+    - required:
+      - quote
+    - required:
+      - location
+  Branch:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - tree
+    - parent_id
+    - label
+    - stop_when
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      tree:
+        type: string
+        pattern: \S
+      parent_id:
+        anyOf:
+        - type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        - type: 'null'
+      label:
+        type: string
+        pattern: \S
+      axis:
+        type: string
+        pattern: \S
+      grain:
+        type: string
+        pattern: \S
+      stop_when:
+        type: string
+        pattern: \S
+      granularity_level:
+        type: string
+        pattern: \S
+      split_type:
+        type: string
+        enum:
+        - aspect_parallel
+        - formula
+        - partition
+        - process_stage
+        - entity_instance
+      split_axis:
+        type: string
+        pattern: \S
+      boundary_rule:
+        $ref: '#/$defs/BoundaryRule'
+      entity_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      slot_id:
+        type: string
+        pattern: \S
+      origin_layer:
+        type: string
+        enum:
+        - common
+        - domain
+        - overlay
+        - target_specific
+      is_container:
+        type: boolean
+    dependentRequired:
+      split_type:
+      - split_axis
+      split_axis:
+      - split_type
+  Fact:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - status
+    - subject
+    - metric
+    - period
+    - definition
+    - value
+    - access
+    - source_ids
+    - notes
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      status:
+        type: string
+        enum:
+        - 事実
+        - 未検証
+      subject:
+        type: string
+        pattern: \S
+      metric:
+        type: string
+        pattern: \S
+      period:
+        type: string
+        pattern: \S
+      definition:
+        type: string
+        pattern: \S
+      value:
+        type: string
+        pattern: \S
+      access:
+        type: string
+        enum:
+        - 公開
+        - 社内
+        - 限定
+      source_ids:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      notes:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      number:
+        type: number
+      unit:
+        type: string
+        pattern: \S
+      verification:
+        type: string
+        pattern: \S
+      calculation:
+        $ref: '#/$defs/Calculation'
+      missing:
+        type: string
+        pattern: \S
+      supersedes:
+        type: string
+        pattern: \S
+      unassigned_reason:
+        type: string
+        enum:
+        - context_only
+        - out_of_scope
+        - pending_tree_update
+    dependentRequired:
+      number:
+      - unit
+      unit:
+      - number
+      calculation:
+      - number
+      - unit
+    allOf:
+    - if:
+        properties:
+          status:
+            const: 事実
+        required:
+        - status
+      then:
+        required:
+        - verification
+        anyOf:
+        - properties:
+            source_ids:
+              minItems: 1
+        - required:
+          - calculation
+    - if:
+        properties:
+          status:
+            const: 未検証
+        required:
+        - status
+      then:
+        required:
+        - missing
+  Calculation:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - inputs
+    - formula
+    properties:
+      operation:
+        type: string
+        enum:
+        - 差
+        - 増減率
+        - 合計
+        - 比率
+      inputs:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      formula:
+        type: string
+        pattern: \S
+  Question:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - branch_id
+    - label
+    - question
+    - period
+    - purpose
+    - coverage
+    - checked
+    - refs
+    - context
+    - counter_refs
+    - caveats
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      branch_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      label:
+        type: string
+        pattern: \S
+      question:
+        type: string
+        pattern: \S
+      period:
+        type: string
+        pattern: \S
+      purpose:
+        type: string
+        pattern: \S
+      coverage:
+        type: string
+        enum:
+        - 未調査
+        - 未確認
+        - 一部確認
+        - 確認済
+      checked:
+        type: string
+        pattern: \S
+      refs:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+        description: 直接の根拠だけを記す。
+      context:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      counter_refs:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      caveats:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      answer:
+        type: string
+        pattern: \S
+      request:
+        type: string
+        pattern: \S
+      conflict:
+        type: string
+        pattern: \S
+      granularity_level:
+        type: string
+        pattern: \S
+      slot_id:
+        type: string
+        pattern: \S
+      entity_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      evolved_from:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      requirements:
+        type: object
+        additionalProperties: false
+        properties:
+          fixed:
+            type: array
+            minItems: 0
+            items:
+              type: string
+              pattern: \S
+            uniqueItems: true
+          parts:
+            type: array
+            minItems: 0
+            items:
+              type: string
+              pattern: \S
+            uniqueItems: true
+    allOf:
+    - if:
+        properties:
+          coverage:
+            const: 確認済
+        required:
+        - coverage
+      then:
+        required:
+        - answer
+        properties:
+          refs:
+            minItems: 1
+    - if:
+        properties:
+          coverage:
+            const: 一部確認
+        required:
+        - coverage
+      then:
+        required:
+        - answer
+        properties:
+          refs:
+            minItems: 1
+    - if:
+        properties:
+          coverage:
+            const: 未調査
+        required:
+        - coverage
+      then:
+        required:
+        - request
+    - if:
+        properties:
+          coverage:
+            const: 未確認
+        required:
+        - coverage
+      then:
+        required:
+        - request
+    - if:
+        properties:
+          coverage:
+            const: 一部確認
+        required:
+        - coverage
+      then:
+        required:
+        - request
+    - if:
+        properties:
+          coverage:
+            const: 未調査
+        required:
+        - coverage
+      then:
+        properties:
+          refs:
+            maxItems: 0
+    - if:
+        properties:
+          coverage:
+            const: 未確認
+        required:
+        - coverage
+      then:
+        properties:
+          refs:
+            maxItems: 0
+    - if:
+        properties:
+          counter_refs:
+            minItems: 1
+        required:
+        - counter_refs
+      then:
+        required:
+        - conflict
+        properties:
+          coverage:
+            not:
+              const: 確認済

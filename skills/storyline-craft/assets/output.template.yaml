@@ -1,0 +1,34 @@
+# 未記入のひな形。nullは選択や記入が必要な欄。ルート分類のparent_idだけはnullのままにできる。
+# 例の配列要素は必要数に合わせて増減し、条件付き必須項目は型定義と記入例で確認する。
+schema_version: '2.0'
+kind: story.output
+example: false
+id: null
+revision: null
+access: null
+input_id: null
+input_revision: null
+state: null
+files: []
+checks:
+  - item: null
+    result: null
+    detail: null
+remaining: []
+data:
+  id: null
+  revision: null
+  audience: null
+  purpose: null
+  claims:
+    - id: null
+      statement: null
+      owner: null
+      decision: null
+      basis: null
+      fact_ids: []
+      counterargument: null
+      limits: []
+      revise_if: null
+  order: []
+  gaps: []

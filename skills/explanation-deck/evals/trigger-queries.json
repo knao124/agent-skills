@@ -1,0 +1,14 @@
+[
+  {
+    "query": "この原稿で取締役会向けの説明スライドを作って。",
+    "should_trigger": true
+  },
+  {
+    "query": "意思決定者に初めて説明する資料にして。グラフの順番は合意どおりに。",
+    "should_trigger": true
+  },
+  {
+    "query": "原典の全件を自分で読み込む資料にして。",
+    "should_trigger": false
+  }
+]

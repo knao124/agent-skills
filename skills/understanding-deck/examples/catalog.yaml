@@ -1,0 +1,14 @@
+S8:
+  title: つばめ通信　配信年報
+  revision: 第2版
+  locator: p.8
+  pdf: report.pdf
+  physical: 1
+S9:
+  title: つばめ通信　配信年報
+  revision: 第2版
+  locator: p.9
+  pdf: report.pdf
+  physical: 2
+  crop: [22, 151, 658, 277]
+  scale: 3

@@ -1,0 +1,173 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: slides.input v2.0
+type: object
+additionalProperties: false
+required:
+- schema_version
+- kind
+- example
+- id
+- revision
+- access
+properties:
+  schema_version:
+    enum:
+    - '1.0'
+    - '2.0'
+  kind:
+    const: slides.input
+  example:
+    type: boolean
+    description: trueは教材。実ファイルや承認の証明には使えない。
+  id:
+    type: string
+    pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+  revision:
+    type: string
+    pattern: \S
+  access:
+    type: string
+    enum:
+    - 公開
+    - 社内
+    - 限定
+  data:
+    type: object
+    additionalProperties: false
+    required:
+    - task
+    - request
+    - materials
+    properties:
+      task:
+        type: string
+        enum:
+        - 新規
+        - 修正
+        - 図表
+        - 変換
+        - 検査
+      request:
+        type: string
+        pattern: \S
+      materials:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Material'
+      locked_text:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      pages:
+        type: array
+        minItems: 1
+        items:
+          type: integer
+          minimum: 1
+      target_format:
+        type: string
+        enum:
+        - pptx
+        - pdf
+        - svg
+        - png
+      replacements:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            page:
+              type: integer
+              minimum: 1
+            before:
+              type: string
+              pattern: \S
+            after:
+              type: string
+              pattern: \S
+            shape_id:
+              type: integer
+              minimum: 1
+          required:
+          - page
+          - before
+          - after
+        minItems: 1
+    allOf:
+    - if:
+        properties:
+          task:
+            const: 図表
+        required:
+        - task
+      then:
+        required:
+        - target_format
+    - if:
+        properties:
+          task:
+            const: 変換
+        required:
+        - task
+      then:
+        required:
+        - target_format
+  unresolved:
+    type: object
+    additionalProperties: false
+    required:
+    - received
+    - missing
+    properties:
+      received:
+        type: string
+        pattern: \S
+      missing:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+oneOf:
+- required:
+  - data
+- required:
+  - unresolved
+$defs:
+  Material:
+    type: object
+    additionalProperties: false
+    required:
+    - title
+    - revision
+    - access
+    properties:
+      title:
+        type: string
+        pattern: \S
+      revision:
+        type: string
+        pattern: \S
+      access:
+        type: string
+        enum:
+        - 公開
+        - 社内
+        - 限定
+      text:
+        type: string
+        pattern: \S
+      location:
+        type: string
+        pattern: \S
+    anyOf:
+    - required:
+      - text
+    - required:
+      - location

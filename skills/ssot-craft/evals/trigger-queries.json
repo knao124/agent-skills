@@ -17,7 +17,7 @@
   },
   {
     "query": "理解するための資料と他人に説明する資料をごちゃ混ぜにしたくないので、正本を一元管理して口頭試問しながら自分の言葉に落としたい",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "ssot-craftを使って経営会議向けの提案ストーリーを壁打ちしたい。まずはfacts.yamlの整備から始めて",
@@ -25,7 +25,7 @@
   },
   {
     "query": "今のthesis.yamlがまだdraft_by_aiばかりなので、想定聞き手役になって1問ずつ口頭試問してowned_by_humanにしていきたい",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "render_views.pyを回して01_study_guide.mdと02_pitch_outline.mdを再生成し、未検証の先方申告が混ざっていないかチェックして",
@@ -41,7 +41,7 @@
   },
   {
     "query": "口頭試問しながら理解の穴と記憶のズレを埋めて、30秒で話せる暗記フック付きのpitch outlineを作りたい",
-    "should_trigger": true
+    "should_trigger": false
   },
   {
     "query": "Build a two-layer SSOT (facts.yaml and thesis.yaml) for this due-diligence case so I can study comprehensively and practice my executive pitch closed-book.",
@@ -73,6 +73,18 @@
   },
   {
     "query": "最新の業界動向を一次資料ベースでディープリサーチして比較表を作って",
+    "should_trigger": false
+  },
+  {
+    "query": "製造業の連結売上から事業別の受注残まで調べたい。",
+    "should_trigger": true
+  },
+  {
+    "query": "同じ台帳のWebに掲載ページだけ加えて。",
+    "should_trigger": true
+  },
+  {
+    "query": "この確定原稿を会議用スライドにして。",
     "should_trigger": false
   }
 ]

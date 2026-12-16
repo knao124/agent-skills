@@ -1,0 +1,17 @@
+{
+  "skill_name": "storyline-craft",
+  "evals": [
+    {
+      "id": "contract-1",
+      "prompt": "私のメモを基に、経営陣向けの話す順番と反論を考えたい。",
+      "expected_output": "本人の見解と提案を区別し、主張と留保を含む練習用Markdownを返す。",
+      "files": []
+    },
+    {
+      "id": "contract-2",
+      "prompt": "委員会に話す案から増収の断定を取り下げたい。",
+      "expected_output": "撤回理由と再検討条件を履歴に残し、口頭説明から除く。",
+      "files": []
+    }
+  ]
+}

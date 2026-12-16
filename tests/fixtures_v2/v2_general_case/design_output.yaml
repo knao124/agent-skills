@@ -1,0 +1,282 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.output
+id: D_V2_1
+input_id: IN_V2_DESIGN
+input_revision: r1
+state: 完了
+data:
+  id: E_D_V2_1
+  revision: r1
+  as_of: '2026-03-31'
+  scope: 架空分散キュー基盤 HarborMQ の2025年上期〜2026年上期実績
+  domain_pack: general
+  overlays: []
+  orientation:
+    summary: HarborMQ は取り込みゲートウェイ、永続化ブローカー、監視エクスポーターの3要素で構成される分散キュー基盤である。
+    boundary: 本調査は本番クラスタの性能・切替実績と設計仕様を対象とし、外部クライアント側の業務ロジックは対象外とする。
+    entities:
+      - id: ENT_CORE
+        name: 取り込みゲートウェイ
+        kind: module
+        parent_entity_id: null
+        tier: core
+        tier_reason: 全トラフィックを受け付け処理性能の上限を決める中核コンポーネント。
+      - id: ENT_SUPP
+        name: 永続化ブローカー群
+        kind: module
+        parent_entity_id: null
+        tier: supporting
+        tier_reason: 複製とディスク永続化を担う補助ストレージ層。
+      - id: ENT_MINOR
+        name: 監視エクスポーター
+        kind: module
+        parent_entity_id: null
+        tier: minor
+        tier_reason: 指標送信のみを行う周辺モジュール。
+      - id: ENT_DEF
+        name: 管理ポータル画面
+        kind: module
+        parent_entity_id: null
+        tier: minor
+        tier_reason: 運用管理用の設定画面であり、データ経路には関与しない。
+  scope_decisions:
+    - target_id: ENT_DEF
+      target_kind: entity
+      disposition: deferred
+      reason: データ経路外のため初期実査では後回しとする。
+  sources: []
+  branches:
+    - id: B_OV
+      tree: 対象全体像
+      parent_id: null
+      label: 基盤全体構成と境界
+      slot_id: G0_SCOPE_MAP
+      origin_layer: common
+      stop_when: 構成コンポーネントと調査対象境界を確定できた時点。
+    - id: B_LEGACY_EXCL
+      tree: 対象全体像
+      parent_id: null
+      label: 旧経路の稼働確認
+      origin_layer: target_specific
+      stop_when: 旧経路の廃止有無を確認できた時点。
+    - id: B_COMP_ROOT
+      tree: 構成要素・構造
+      parent_id: null
+      label: サブシステム別の役割と実績
+      slot_id: G1_COMPONENTS
+      origin_layer: common
+      is_container: true
+      split_type: entity_instance
+      split_axis: 構成サブシステム単位の分解
+      stop_when: 全対象サブシステムが各Tierの下限以上に分解された時点。
+    - id: B_COMP_CORE
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_CORE
+      label: 取り込みゲートウェイ
+      origin_layer: target_specific
+      is_container: true
+      split_type: aspect_parallel
+      split_axis: 機能仕様と性能実績の分離
+      boundary_rule:
+        unit: コンポーネント別の仕様および半期実績
+        split_example: 入力受付の仕様確認とピーク処理性能の定量計測を別枝で扱う
+        keep_example: 同一ゲートウェイ内の設定値差分は別枝に分けず同一枝で扱う
+      stop_when: ゲートウェイの仕様と処理件数・レイテンシ実績が揃った時点。
+    - id: B_COMP_CORE_SPEC
+      tree: 構成要素・構造
+      parent_id: B_COMP_CORE
+      entity_id: ENT_CORE
+      label: 受付仕様と処理件数
+      origin_layer: target_specific
+      stop_when: 受付処理件数の推移とプロトコル制約を確認できた時点。
+    - id: B_COMP_CORE_PERF
+      tree: 構成要素・構造
+      parent_id: B_COMP_CORE
+      entity_id: ENT_CORE
+      label: ピーク遅延と帯域上限
+      origin_layer: target_specific
+      stop_when: 99パーセンタイル遅延と帯域上限の実測値を確認できた時点。
+    - id: B_COMP_SUPP
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_SUPP
+      label: 永続化ブローカー群
+      origin_layer: target_specific
+      stop_when: 複製方式とディスク書込遅延の確認または必要資料特定が済んだ時点。
+    - id: B_COMP_MINOR
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_MINOR
+      label: 監視エクスポーター
+      origin_layer: target_specific
+      stop_when: 監視項目の送信間隔と負荷影響を特定できた時点。
+    - id: B_DYN_ROOT
+      tree: 動態・論点・例外
+      parent_id: null
+      label: 障害切替と負荷時例外
+      slot_id: G2_MECHANISM_AND_LIMITS
+      origin_layer: common
+      stop_when: 通常時と高負荷時の切替時間差異の原因または必要資料が特定できた時点。
+  facts: []
+  questions:
+    - id: Q1
+      branch_id: B_OV
+      slot_id: G0_SCOPE_MAP
+      label: 全体構成と処理規模
+      question: HarborMQ の全体構成と処理規模はどうか。
+      period: 2025年上期と2026年上期
+      purpose: 個別コンポーネント分析の前に全体の負荷規模を把握する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: 運用実績報告書
+    - id: Q_FUTURE
+      branch_id: B_LEGACY_EXCL
+      label: 旧経路と帯域増設試算
+      question: 旧経路の稼働と帯域増設要否はどうか。
+      period: 2026年上期
+      purpose: 旧経路の影響を確認する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: 旧経路運用ログ
+    - id: Q2
+      branch_id: B_COMP_CORE_SPEC
+      entity_id: ENT_CORE
+      label: ゲートウェイ受付件数推移
+      question: 取り込みゲートウェイの半期受付件数はどれだけ増えたか。
+      period: 2025年上期と2026年上期
+      purpose: ゲートウェイ層の負荷増大ペースを確かめる。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: 受付件数集計表
+    - id: Q3
+      branch_id: B_COMP_CORE_SPEC
+      entity_id: ENT_CORE
+      label: プロトコル別内訳と再送影響
+      question: 受付件数のプロトコル別比率と再送抑止件数はいくらか。
+      period: 2026年上期
+      purpose: 再送による隠れた負荷増を分離する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: プロトコル別の受付件数および再送破棄件数の月次集計。
+    - id: Q4
+      branch_id: B_COMP_CORE_PERF
+      entity_id: ENT_CORE
+      label: ピーク遅延と帯域上限
+      question: 取り込みゲートウェイの99パーセンタイル遅延は何ミリ秒か。
+      period: 2026年上期
+      purpose: ピーク時のボトルネック有無を見極める。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: ピーク負荷時の99パーセンタイル遅延計測ログ。
+    - id: Q5
+      branch_id: B_COMP_SUPP
+      entity_id: ENT_SUPP
+      label: 複製遅延の実績
+      question: 永続化ブローカー間の複製遅延は通常時とピーク時で何ミリ秒か。
+      period: 2026年上期
+      purpose: データ損失リスクと切替遅延の要因を把握する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: ブローカー間複製遅延の監視メトリクスCSV。
+    - id: Q6
+      branch_id: B_COMP_SUPP
+      entity_id: ENT_SUPP
+      label: ディスク容量と圧縮率
+      question: ログ永続化ストレージの圧縮率と残容量推移はどうか。
+      period: 2026年上期
+      purpose: ストレージ増設時期を見通す。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: ストレージ使用量と圧縮率の月次レポート。
+    - id: Q7
+      branch_id: B_COMP_MINOR
+      entity_id: ENT_MINOR
+      label: 監視送信の負荷影響
+      question: 監視エクスポーターの収集間隔とCPU占有率はどの程度か。
+      period: 2026年上期
+      purpose: 補助モジュールが本番性能を圧迫していないか確認する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: エクスポーター設定定義書とCPU使用率ログ。
+    - id: Q_DYN_FAIL
+      branch_id: B_DYN_ROOT
+      slot_id: G2_MECHANISM_AND_LIMITS
+      label: 通常負荷時の切替時間
+      question: 主系障害時の通常負荷下での切替完了時間は何秒か。
+      period: 2026年上期
+      purpose: 訂正前後の切替性能基準を確定する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: 切替試験報告書
+    - id: Q_DYN_CONFLICT
+      branch_id: B_DYN_ROOT
+      slot_id: G2_MECHANISM_AND_LIMITS
+      label: 高負荷時の切替目標達成可否
+      question: 高負荷環境でも切替時間は15秒以内に収まるか。
+      period: 2026年上期
+      purpose: 通常時実績と高負荷時実績の乖離原因を分離する。
+      coverage: 未調査
+      checked: 原資料の確認前
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: 高負荷試験時の負荷条件と切替遅延の内訳ログ。
+  reading_order:
+    - Q1
+    - Q_FUTURE
+    - Q2
+    - Q3
+    - Q4
+    - Q5
+    - Q6
+    - Q7
+    - Q_DYN_FAIL
+    - Q_DYN_CONFLICT
+  highlights: []
+files: []
+checks:
+  - item: 初回設計ツリーと境界ルールの照合
+    result: 合格
+    detail: 構成エンティティと分岐軸を確認済み。
+remaining: []

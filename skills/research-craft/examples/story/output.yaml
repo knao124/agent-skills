@@ -1,0 +1,59 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: story.output
+id: T1
+input_id: IN3
+input_revision: r1
+state: 完了
+data:
+  id: T1
+  revision: r1
+  audience: 事業部長会議
+  purpose: 配信数の伸びを売上の伸びと見なせるかを説明する。
+  evidence_id: E1
+  evidence_revision: r1
+  claims:
+  - id: C1
+    statement: 国内SMSの配信数は前年同期より20％増えた。
+    owner: 本人
+    decision: 採用
+    approval: 例示用の本人メモ第1版で見出しと留保を指定。
+    basis: 事実
+    fact_ids:
+    - F1
+    - F2
+    - F3
+    counterargument: 取消分の増加だけでも配信数は増える。
+    limits:
+    - 取消分を含む。課金通数と単価が分からず、売上への影響は未確認。
+    revise_if: どちらかの集計基準が変わった場合は、同じ基準で増加率を再計算する。
+  - id: C2
+    statement: 売上も20％伸びた。
+    owner: AI案
+    decision: 撤回
+    basis: 仮説
+    fact_ids: []
+    counterargument: 配信数には取消分も含まれる。
+    limits:
+    - 単価と課金数を確認していない。
+    revise_if: 両期の請求明細が確認できた場合。
+    reason: 配信と課金で集計対象が異なる。
+  order:
+  - C1
+  gaps:
+  - question_id: Q2
+    question: 国内SMSの増加20万通のうち、認証用は何通増減したか。
+    period: 2024年上期と2025年上期
+    purpose: 認証手段の変更が影響する範囲を確かめる。
+    checked: 年報第2版の8〜9ページで総通数と取消分の扱いを確認した。用途別の記載はない。
+    request: 両期の認証用とその他の用途別通数。取消分は両期とも同じ基準で集計する。
+files:
+- format: md
+  path: story.md
+checks:
+- item: 採否と説明順の照合
+  result: 合格
+  detail: 撤回した主張は説明順に含めなかった。
+remaining: []

@@ -1,0 +1,61 @@
+kind: domain_overlay
+id: bm/lease
+title: 設備賃貸ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 契約ごとの固定賃料 ＋ 従量料（最低保証との重複を除いて照合）
+operations:
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_LEASE_ECONOMICS
+  label: 稼働率・賃料条件と運転費負担
+  split_type: formula
+  split_axis: 貸出稼働・賃料条件・貸主負担費用の採算構成要素
+  boundary_rule:
+    unit: 契約・設備機番別の月次実績
+    split_example: 貸出可能台数・契約台数・実稼働時間、賃料・最低保証・減額条件、貸主負担費用を分解する
+    keep_example: 契約終了後の売却損益を月次の定常賃料採算に混ぜない
+  stop_when: 稼働台数・賃料条件・貸主負担費用から賃貸事業の採算が照合できた時点。
+  questions:
+  - id_suffix: utilization
+    label: 貸出可能台数・契約台数・実稼働時間
+    question: 貸出可能台数、契約台数、実稼働時間はいくらか。
+    purpose: 契約がない遊休時間と契約後の休止時間を切り分ける。
+    request: 機番別稼働記録
+  - id_suffix: rental_terms
+    label: 賃料・最低保証・休止時の減額条件
+    question: 賃料、最低保証、休止時の減額条件は何か。
+    purpose: 休止や最低保証が請求額に与える影響を測る。
+    request: 賃貸借契約書と請求明細
+  - id_suffix: operating_costs
+    label: 保守費・光熱費・減価償却費の負担者
+    question: 保守費・光熱費・減価償却費の負担者と金額は何か。
+    purpose: 貸主が負担する費用を賃料収入と照合する。
+    request: 費用明細と減価償却台帳
+- op: specializes
+  target_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_LEASE_ASSETS_CASH
+  label: 設備権利・入金消込と満了回収
+  split_type: process_stage
+  split_axis: 保有権利・月次回収・満了後回収の資産ライフサイクル段階
+  boundary_rule:
+    unit: 機番および契約単位のライフサイクル記録
+    split_example: 所有権・担保設定、月次請求の現金入金・未収、満了時の返却・再貸出・売却回収を段階別に追う
+    keep_example: 満了時の査定見込額を確定済みの回収額と同列に扱わない
+  stop_when: 機番別の所有権・担保、月次入金消込、満了後回収条件が一次資料で照合できた時点。
+  questions:
+  - id_suffix: asset_rights
+    label: 所有設備と担保設定の範囲
+    question: どの機番を所有し、どの機番に担保が設定されているか。
+    purpose: 実際に貸し出せる設備と処分制限のある設備を特定する。
+    request: 固定資産台帳と担保明細
+  - id_suffix: cash_collection
+    label: 請求額に対する現金入金・相殺・未収
+    question: 契約・対象月ごとの賃料請求額のうち、現金入金、相殺、未収はいくらか。
+    purpose: 支払いの遅れと請求条件の修正・相殺を区別する。
+    request: 入金消込表と債権年齢表
+  - id_suffix: end_of_term
+    label: 契約満了時の返却・撤去・再貸出・売却条件
+    question: 返却、撤去、再貸出、売却の条件と費用負担は何か。
+    purpose: 契約終了後の残存回収額と追加撤去負担を把握する。
+    request: 賃貸借契約書と残価査定書

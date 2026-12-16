@@ -42,13 +42,17 @@ skills/
 | `gcloud-repo-config` | repo ごとの `gcloud` named configuration を安全に初期設定、検証、利用する | repo 固有の `gcloud` named configuration、`.codex/gcloud.local.toml`、`CLOUDSDK_ACTIVE_CONFIG_NAME`、service account impersonation の設定や利用を頼まれたとき |
 | `issue-commander` | T3 Codeで親イシューの依存関係を整理し、役割ごとにモデルを割り当てて作業スレッドを調整する | 親イシューの司令塔、サブイシューの並行進行、担当スレッド間の引き継ぎや進捗確認を頼まれたとき |
 | `meeting-minutes` | 会議録画・文字起こし・会議ツールURLから共有用の日本語議事録を作る | Notta/Zoom/Teams/Google Meet等の録画や文字起こしから、議事・決定内容・TODOつき議事録を頼まれたとき |
-| `pptx-craft` | 確認用索引、理解用の解説、意思決定資料を目的に合わせて構成し、図表、出典、PPTXとPDFを検査する | プレゼンテーションの新規作成、既存資料の改訂、図表化やレビュー |
+| `research-craft` | 調査と資料の版、担当、差し戻し、合意内容を管理する | 調査と資料作成を並行し、複数の相手に説明するとき |
+| `ssot-craft` | 問いと原典を調査ツリーに整理し、事実台帳とローカルWebを作る | 一般調査、企業分析、訂正・反証の照合、未解決の問いの整理 |
+| `understanding-deck` | 事実と疑問をツリー目次からたどれるPPTX、PDF、Markdownを作る | 調査結果の把握、PL比較、原資料の確認 |
+| `storyline-craft` | 聞き手ごとに主張、反論、留保と撤回条件を整理する | 本人の考察の言語化、説明順の検討、口頭練習 |
+| `explanation-deck` | 合意済みの原稿と図表を保ち、初見の聞き手向けのPPTXとPDFを作る | 会議での説明、報告、判断を求める提案 |
+| `pptx-craft` | PowerPointの新規作成、部分修正、図表作成、PDF変換と品質検査を行う | 単発の作成や修正、体裁・文言の検査 |
 | `pptx-retro` | Claude Code・Codex・Antigravity横断でPPTX作成時の指摘ログを抽出し、脱色・抽象化して汎用/会社専用ルールと改善台帳を更新する | 過去のスライド作成セッションの振り返り、ダメ出しのルール化・Lint化、改善台帳の更新を頼まれたとき |
 | `publish-to-public` | ローカルHTMLを `knao124/public` に配置し、index/README導線更新、push、公開URL検証まで行う | HTMLを公開して、これを公開して、publicに公開、GitHub Pagesに載せて、と頼まれたとき |
 | `reading-note` | 本やPDFを初見者の入口質問、ロジックツリー詳細、重要主張台帳、重要概念台帳、自己テスト、差分監査で精読代替ノート化する | 精読ノート、読書ノート、論理復元、本/PDFを深く理解したい、そもそも用語、ロジックツリー、登場概念・理解ゴール・本との差分監査を頼まれたとき |
 | `requirements-doc-format` | 要件定義書の標準章立て、4観点、プロトタイプ/要件定義のフォルダ規約で作成・監査する | 要件定義書の作成・修正・監査、docs convention、v5フォーマット、001はprototyping/002は要件定義の明記を頼まれたとき |
 | `slack-daily-report` | `agent-slack` で指定 workspace の自分の投稿を取得し、日報用の raw table と日時サマリを作る | Slack投稿から日報、作業時間つきの表、Slack/git/calendar統合前のrawデータ作成を頼まれたとき |
-| `ssot-craft` | 仮の説明、調査の問い、原資料の記録をどこからでも作り始め、相互に更新する | 企業・業務の調査、根拠と反証の照合、理解用メモ、ストーリーラインや口頭説明の準備 |
 | `ssot-retro` | Claude Code・Codex・Antigravity横断で `ssot-craft` セッションの詰まりや第一原理監査の発見を抽出し、脱色・抽象化して汎用/会社専用ルールと改善台帳を更新する | 過去のSSOT×口頭試問セッションの振り返り、監査観点や `render_views.py` 検査のルール化、改善台帳の更新を頼まれたとき |
 | `teamspirit-monthly-attendance` | ローカル設定を使い、TeamSpirit/Salesforce の月次勤怠時刻修正と工数割合登録を console script で厳密に支援する | TeamSpirit 勤怠表、勤怠時刻修正申請、承認申請、工数割合、Chrome/Console 自動化を頼まれたとき |
 | `tweet-explainer` | X/Tweet URLをブラウザ優先、`~/.x-token` のApp-only token fallbackで読み、要約・解説する | X投稿やX ArticleのURLを読んで、要約・解説・HTML記事化を頼まれたとき |
@@ -82,7 +86,11 @@ gh skill preview knao124/agent-skills publish-to-public
 gh skill preview knao124/agent-skills reading-note
 gh skill preview knao124/agent-skills requirements-doc-format
 gh skill preview knao124/agent-skills slack-daily-report
+gh skill preview knao124/agent-skills research-craft
 gh skill preview knao124/agent-skills ssot-craft
+gh skill preview knao124/agent-skills understanding-deck
+gh skill preview knao124/agent-skills storyline-craft
+gh skill preview knao124/agent-skills explanation-deck
 gh skill preview knao124/agent-skills ssot-retro
 gh skill preview knao124/agent-skills teamspirit-monthly-attendance
 gh skill preview knao124/agent-skills tweet-explainer
@@ -112,7 +120,11 @@ gh skill install knao124/agent-skills publish-to-public --agent codex --scope us
 gh skill install knao124/agent-skills reading-note --agent codex --scope user
 gh skill install knao124/agent-skills requirements-doc-format --agent codex --scope user
 gh skill install knao124/agent-skills slack-daily-report --agent codex --scope user
+gh skill install knao124/agent-skills research-craft --agent codex --scope user
 gh skill install knao124/agent-skills ssot-craft --agent codex --scope user
+gh skill install knao124/agent-skills understanding-deck --agent codex --scope user
+gh skill install knao124/agent-skills storyline-craft --agent codex --scope user
+gh skill install knao124/agent-skills explanation-deck --agent codex --scope user
 gh skill install knao124/agent-skills ssot-retro --agent codex --scope user
 gh skill install knao124/agent-skills teamspirit-monthly-attendance --agent codex --scope user
 gh skill install knao124/agent-skills tweet-explainer --agent codex --scope user
@@ -133,7 +145,11 @@ gh skill install knao124/agent-skills grove-search --agent claude-code --scope u
 gh skill install knao124/agent-skills issue-commander --agent claude-code --scope user
 gh skill install knao124/agent-skills pptx-craft --agent claude-code --scope user
 gh skill install knao124/agent-skills pptx-retro --agent claude-code --scope user
+gh skill install knao124/agent-skills research-craft --agent claude-code --scope user
 gh skill install knao124/agent-skills ssot-craft --agent claude-code --scope user
+gh skill install knao124/agent-skills understanding-deck --agent claude-code --scope user
+gh skill install knao124/agent-skills storyline-craft --agent claude-code --scope user
+gh skill install knao124/agent-skills explanation-deck --agent claude-code --scope user
 gh skill install knao124/agent-skills ssot-retro --agent claude-code --scope user
 ```
 
@@ -163,9 +179,15 @@ Codexで毎回適用する場合は、インストール後に`~/.codex/AGENTS.m
 
 ### 調査と説明、PowerPoint
 
-[説明・問い・記録を更新する](skills/ssot-craft/references/iteration.md)手順から始める。説明だけ、問いだけ、記録だけでも開始できる。[PowerPointへの受け渡し](skills/pptx-craft/references/two-phase-workflow.md)では目的に応じて必要な部分を選び、修正があれば該当する入力に戻す。
+複数の成果物を扱う場合は[調査と説明の進行管理](skills/research-craft/SKILL.md)で受け渡しと版を管理する。単独の依頼には該当する1本だけを使える。作業用YAMLはエージェントが作成する。
 
-以下は旧版の解説資料。現在の手順は上記の二つを参照する。
+[要求と検証の対応表](tests/requirements.yaml)と[回帰テスト](tests/test_research.py)で、子の単独実行、版の受け渡し、PL、原文抜粋、納品物を確認できる。LibreOffice、Noto Sans JP、pdffontsを用意して次を実行する。
+
+```sh
+uv run --with pytest --with pyyaml --with jsonschema --with python-pptx --with 'pymupdf>=1.24,<2' --with fonttools python -m pytest -q -p no:cacheprovider tests
+```
+
+以下は旧版の解説資料。現在の手順は各スキルの説明を参照する。
 
 - 解説スライド（PDF）：[docs/pptx-craft-two-phase-guide.pdf](docs/pptx-craft-two-phase-guide.pdf)
 - 全頁対応テキスト（Markdown）：[docs/pptx-craft-two-phase-guide.md](docs/pptx-craft-two-phase-guide.md)

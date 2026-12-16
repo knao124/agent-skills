@@ -1,0 +1,41 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: slides.output
+id: P1
+input_id: IN5
+input_revision: r1
+state: 完了
+data:
+  pages:
+  - page: 1
+    title: 国内SMSの上期配信数
+    message: 国内SMSの配信数は前年同期より20％増えた。
+    bullets:
+    - 2024年上期と2025年上期を比較。
+    visual:
+      type: 棒
+      reason: 縦軸をゼロから始め、両期の通数を比べる。
+    unit: 万通
+    values:
+    - 100
+    - 120
+    source: 配信年報 第2版 pp.8–9
+    caveats:
+    - 取消分を含む。
+    labels:
+    - 2024年上期
+    - 2025年上期
+  changes: []
+  findings: []
+files:
+- format: pptx
+  path: slides.pptx
+- format: pdf
+  path: slides.pdf
+checks:
+- item: 縦軸と集計条件の照合
+  result: 合格
+  detail: 両期の単位を万通にそろえた。
+remaining: []

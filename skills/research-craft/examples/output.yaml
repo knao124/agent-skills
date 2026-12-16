@@ -1,0 +1,101 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: project.output
+id: PJT
+input_id: IN6
+input_revision: r1
+state: 完了
+data:
+  runs:
+  - id: Run1
+    kind: research
+    input_id: IN1
+    input_revision: r1
+    output_id: R1
+    output_revision: r1
+    state: 完了
+    uses: []
+    review: 確認済
+    deliverable: 台帳と閲覧版
+    receiver: 依頼者
+    access: 社内
+    acceptance: 対象と出典・回答の照合
+    remaining:
+    - 認証用の通数は未確認。
+    directory: research
+  - id: Run2
+    kind: understanding
+    input_id: IN2
+    input_revision: r1
+    output_id: U1
+    output_revision: r1
+    state: 完了
+    uses:
+    - id: Run1
+      revision: r1
+    review: 確認済
+    deliverable: ツリー目次付き資料
+    receiver: 依頼者
+    access: 社内
+    acceptance: 目次・全件・原文抜粋の照合
+    remaining:
+    - 認証用の通数は未確認。
+    directory: understanding
+  - id: Run3
+    kind: story
+    input_id: IN3
+    input_revision: r1
+    output_id: T1
+    output_revision: r1
+    state: 完了
+    uses:
+    - id: Run1
+      revision: r1
+    review: 確認済
+    deliverable: 部長会議への説明文
+    receiver: 依頼者
+    access: 社内
+    acceptance: 採否と説明順の照合
+    remaining: []
+    directory: story
+    audience: 事業部長会議
+  - id: Run4
+    kind: explanation
+    input_id: IN4
+    input_revision: r1
+    output_id: D1
+    output_revision: r1
+    state: 完了
+    uses:
+    - id: Run1
+      revision: r1
+    - id: Run3
+      revision: r1
+    review: 確認済
+    deliverable: 会議用資料
+    receiver: 依頼者
+    access: 社内
+    acceptance: 見出しと留保の照合
+    remaining: []
+    directory: explanation
+    audience: 事業部長会議
+  deliveries:
+  - Run1
+  - Run2
+  - Run3
+  - Run4
+  next_actions:
+  - 用途別の明細を入手できたら内訳を見直す。
+  decisions:
+  - 未確認の内訳を推計しない。
+  - 売上への影響は不明と明記し、増収の断定を取り下げた。
+  requirements: requirements.yaml
+files: []
+checks:
+- item: 依頼・版・受取先の照合
+  result: 合格
+  detail: 依頼された4点の版を照合。
+remaining:
+- 認証用の通数は未確認。

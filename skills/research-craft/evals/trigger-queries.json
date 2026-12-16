@@ -1,0 +1,14 @@
+[
+  {
+    "query": "調査と自分用の資料だけを進めたい。追加で調べる問いを戻して。",
+    "should_trigger": true
+  },
+  {
+    "query": "同じ調査から経営会議と投資委員会への説明を並行で作り、訂正の影響を追って。",
+    "should_trigger": true
+  },
+  {
+    "query": "この表を棒グラフにして。",
+    "should_trigger": false
+  }
+]

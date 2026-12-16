@@ -1,0 +1,34 @@
+kind: domain_overlay
+id: book/practical-guide
+title: 実務書・方法論オーバーレイ（再現手順と適用条件）
+applies_to:
+- book-synthesis
+core_formula: 適用成果 ＝ 対象課題の前提一致 × 手順の再現度 − 組織・環境制約による摩擦
+operations:
+- op: specializes
+  target_slot: BK2_THESIS_TREE
+  slot_id: BK_PG_WORKFLOW
+  label: 実践手順・チェックリストと失敗パターン
+  stop_when: 読者が実務へ適用する手順・入力条件・典型的な失敗例が本文根拠付きで整理できた時点。
+  questions:
+  - id_suffix: executable_steps
+    label: 実務適用の手順と入力条件
+    question: 著者の方法論を現場で再現するための具体的な手順と、事前に満たすべき入力条件は何か。
+    purpose: 抽象論を実務で実行可能なステップと前提条件へ落とす。
+    request: 実践章、手順一覧、テンプレート・ワークシート記述
+  - id_suffix: failure_modes
+    label: 導入時の典型的な失敗パターンと回避策
+    question: 著者が挙げる導入時のつまずき・誤用パターンと、それを避けるための検証基準は何か。
+    purpose: 形骸化や誤適用を防ぐチェックポイントを押さえる。
+    request: 注意事項、失敗事例、Q&A・トラブルシューティング節
+- op: adds
+  parent_slot: BK3_CASES_AND_LIMITS
+  slot_id: BK_PG_ADOPTION_FIT
+  label: 組織規模・環境別の適用可否
+  stop_when: どのような組織・制約条件ならそのまま適用でき、どこを改変すべきかが整理できた時点。
+  questions:
+  - id_suffix: context_fit
+    label: 組織規模・制約条件ごとの適用可否と改変点
+    question: この手法が機能しやすい組織・規模・文化の条件と、前提が異なる現場で調整すべき要素は何か。
+    purpose: 前提の異なる成功事例をそのまま模倣する誤りを防ぐ。
+    request: 適用範囲に関する記述、異なる規模の事例比較、終章のまとめ

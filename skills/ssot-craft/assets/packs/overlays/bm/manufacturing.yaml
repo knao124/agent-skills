@@ -1,0 +1,88 @@
+kind: domain_overlay
+id: bm/manufacturing
+title: 製造ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 品番別の計上数量 × 実現単価（受託加工料と部材込み製品販売を分離）
+operations:
+- op: specializes
+  target_slot: B_PROFILE
+  slot_id: BM_MFG_CHANNEL_TYPE
+  label: 商流・加工形態と後継受注
+  split_type: aspect_parallel
+  split_axis: 商流上の需要家特定・支給材形態・後継品受注段階の観点
+  boundary_rule:
+    unit: 品番・顧客別の契約および受注記録
+    split_example: 請求先と最終需要家、支給材の有無、内示と確定発注を分けて集計する
+    keep_example: 内示数量を確定受注残と同じ確度で合算しない
+  stop_when: 最終需要家・加工/製品区分・後継品受注確度が一次資料で照合できた時点。
+  questions:
+  - id_suffix: end_customer
+    label: 請求先別と最終需要家別の依存度
+    question: 製品別の発注者、請求先、最終需要家は誰か。請求先別と最終需要家別で売上構成比と限界利益構成比はどう違うか。
+    purpose: 商流の違いによる顧客集中の二重計上や見落としを防ぐ。
+    request: 受注・請求明細、納入先台帳、品番別の限界利益と全体合計
+  - id_suffix: tolling_vs_turnkey
+    label: 支給材の有償・無償と加工料・材料代の区分
+    question: 支給材の有償・無償別に材料代と加工料をいくら計上したか。
+    purpose: 材料代込みの製品販売と受託加工料を区別する。
+    request: 支給契約、単価表、仕訳
+  - id_suffix: successor_orders
+    label: 後継受注の確定段階と終売品の補填
+    question: 後継案件ごとの見積・内示・確定発注・量産開始の進捗と、終売品の限界利益を確定受注でいくら補えるか。
+    purpose: 計画・内示と確定受注を分け、回収不能となる固定費を見極める。
+    request: 採用通知、注文書、内示履歴、製品別限界利益と固定費明細
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_MFG_VOLUME_COST
+  label: 数量照合・価格転嫁と製品別原価
+  split_type: formula
+  split_axis: 受注から売上までの数量差・部材価格転嫁・製品別実績原価の構成要素
+  boundary_rule:
+    unit: 品番・月次単位の数量および原価記録
+    split_example: 受注・生産・出荷・検収・売上の数量差、部材価格変化と単価改定時期、材料・外注・不良損を照合する
+    keep_example: 計画上の標準原価を実績原価と混同しない
+  stop_when: 数量ブリッジ・価格転嫁タイムラグ・製品別実績原価が確認できた時点。
+  questions:
+  - id_suffix: quantity_bridge
+    label: 受注・生産・出荷・検収・売上の数量対応
+    question: 品番と単位を揃えると、受注、生産、出荷、検収、売上計上の数量差はいくらか。
+    purpose: 期ずれ在庫と失注・キャンセルを区別する。
+    request: 受注残、出荷・検収明細、売上元帳
+  - id_suffix: price_passthrough
+    label: 部材価格変化の単価転嫁時期
+    question: 同一仕様の部材価格の変化は何月の納入単価に反映されたか。
+    purpose: 原価上昇から価格転嫁までの遅延期間と一時的粗利圧迫を測る。
+    request: 見積履歴、単価合意書、仕入伝票
+  - id_suffix: product_costing
+    label: 製品別の実績原価（材料・外注・不良損）
+    question: 材料・外注・不良損をどの範囲で製品に負担させ、実績原価と計画限界利益の差異はいくらか。
+    purpose: 標準原価上の計画採算と実際の実績原価を区別する。
+    request: 品番別原価表、材料明細、原価差異表
+- op: specializes
+  target_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_MFG_CAPACITY_INVENTORY
+  label: 工程稼働・代替調達・品質保証と専用在庫
+  split_type: process_stage
+  split_axis: 調達認定・工程歩留まり・品質保証・専用在庫回収の生産資本段階
+  boundary_rule:
+    unit: 工程・部材・品番別の稼働および在庫台帳
+    split_example: 工程別の投入数・良品数・稼働時間、代替調達の再認定日数、安全保証責任、運転資金日数と専用部材残高を分ける
+    keep_example: 転用不能な専用在庫を通常在庫と同じ回収見込みで評価しない
+  stop_when: 生産能力制約・部材代替日数・保証責任・資金拘束および専用部材残高が確認できた時点。
+  questions:
+  - id_suffix: yield_capacity
+    label: 工程別の投入数・良品数・稼働時間
+    question: 工程別に投入数、良品数、稼働時間はどう推移したか。
+    purpose: 受注不足と供給能力・歩留まりの制約を区別する。
+    request: 工程日報、稼働記録、品質台帳
+  - id_suffix: sourcing_warranty
+    label: 部材代替の再認定と安全・保証責任
+    question: 代替調達に再認定を要する部材と所要日数は何か、製品ごとの安全基準・保証責任・回収費負担はどう決まるか。
+    purpose: 供給停止リスクと製品回収時の負担範囲を確かめる。
+    request: 認定一覧、納期実績、認証記録、品質協定、返品明細
+  - id_suffix: working_capital_eol
+    label: 資金拘束日数と終売時専用部材の残高負担
+    question: 部材支払いから検収入金まで何日かかり、生産終了時の専用部材残高のうち転用・顧客買取・廃棄負担はどう分かれるか。
+    purpose: 仕掛品・専用部材に拘束される資金と終売時の評価損リスクを把握する。
+    request: 在庫年齢表、入出金明細、品番別在庫、転用・買取合意、評価減明細

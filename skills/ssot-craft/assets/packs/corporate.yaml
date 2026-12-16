@@ -1,0 +1,293 @@
+kind: domain_pack
+id: corporate
+title: 企業分析（中立・事実ベース）
+version: '2.0'
+legacy_analysis: 企業分析
+strict_trees: true
+trees:
+- name: 全社
+  role: orientation_and_whole
+  split_type: aspect_parallel
+  split_axis: 全社視点の分析領域（全体像・財務・経営ガバナンス）
+- name: 個別事業
+  role: entity_decomposition
+  split_type: entity_instance
+  split_axis: 報告区分および事業・法人単位
+- name: 個別事象
+  role: exceptions_and_events
+  split_type: aspect_parallel
+  split_axis: 通常比較から分離すべき個別事象と取引の観点
+tier_floors:
+  core: 4
+  supporting: 2
+  minor: 1
+mandatory_backbone_slots:
+- C0_ENTITY_MAP
+- C1_SCOPE
+- C2_PORTFOLIO_PL
+- C3_PERF_CHANGE
+- C4_CASH_CONVERSION
+- C6_LIQUIDITY
+- C8_GOVERNANCE
+- E1_EVENTS_SCAN
+slots:
+- slot_id: C_OVERVIEW
+  tree: 全社
+  parent_slot: null
+  label: 企業概要と対象範囲
+  is_container: true
+  split_type: aspect_parallel
+  split_axis: 構成主体の一覧化と連結比較範囲の区分
+  stop_when: 全構成法人・全事業の一覧と連結比較範囲が一次資料で確定した時点。
+  questions: []
+- slot_id: C0_ENTITY_MAP
+  tree: 全社
+  parent_slot: C_OVERVIEW
+  label: 企業概要と事業・法人全体像
+  stop_when: 全子会社・全事業と報告セグメントの対応表が完成した時点。
+  questions:
+  - id_suffix: entity_map
+    label: 会社概要・グループ法人・事業と報告区分の対応
+    question: 対象会社はどの法人と事業で構成され、各事業はどの報告区分に帰属するか。
+    purpose: 個別事業の深掘り前に全構成主体とセグメントの抜け漏れを防ぐ。
+    request: 有価証券報告書・IM・会社案内、組織図・関係会社一覧、セグメント・事業区分資料
+- slot_id: C1_SCOPE
+  tree: 全社
+  parent_slot: C_OVERVIEW
+  label: 沿革・連結範囲・比較期間
+  stop_when: 法人別の取得日・持分・損益取込期間と比較可能な基準期間が確定した時点。
+  questions:
+  - id_suffix: consolidation_scope
+    label: 沿革・連結範囲の変更と比較対象期間
+    question: どの法人・事業をいつからどの持分比率で連結し、期間比較で揃えるべき範囲変更は何か。
+    purpose: 既存事業の増減と連結範囲の変更による見かけの増減を分離する。
+    request: 沿革・会社概要、関係会社・出資一覧、連結範囲の注記または単体・グループ決算書、訂正開示履歴
+- slot_id: C_FINANCIALS
+  tree: 全社
+  parent_slot: null
+  label: 全社財務と資金構造
+  is_container: true
+  split_type: aspect_parallel
+  split_axis: 損益構成・期間変化・資金変換・資本配分・支払能力の財務観点
+  stop_when: 連結損益・期間増減・営業CF・投資回収・支払能力の主要数値が一次資料で照合できた時点。
+  questions: []
+- slot_id: C2_PORTFOLIO_PL
+  tree: 全社
+  parent_slot: C_FINANCIALS
+  label: 事業構成と連結・部門損益
+  stop_when: 事業別外部売上・部門利益から全社費用・連結消去を経て連結損益へ一致確認できた時点。
+  questions:
+  - id_suffix: segment_bridge
+    label: 報告区分別の売上・利益と全社費用・連結消去
+    question: 各報告区分・事業の外部売上と部門利益はいくらか、全社費用と内部取引消去を加減すると連結損益に一致するか。
+    purpose: 収益を生む事業と赤字・共通費の負担構造を全社合計と矛盾なく把握する。
+    request: セグメント情報、連結・単体損益計算書、試算表、月次部門別・拠点別損益明細
+- slot_id: C3_PERF_CHANGE
+  tree: 全社
+  parent_slot: C_FINANCIALS
+  label: 通期・進行期の業績変化
+  stop_when: 複数期および直近前年同期の売上・利益増減が範囲変更・一時要因・通常要因に分解できた時点。
+  questions:
+  - id_suffix: perf_change
+    label: 複数期および直近同期の売上・利益増減要因
+    question: 直近複数期と進行期累計で売上高・営業利益・純利益はいくら変化し、範囲変更・一時要因と本業要因の内訳は何か。
+    purpose: 一過性の増減と持続的な収益力トレンドを区別する。
+    request: 過去3期分の有価証券報告書・決算書（税務申告書含む）、直近四半期決算短信または月次試算表・IM、業績予想修正資料
+- slot_id: C4_CASH_CONVERSION
+  tree: 全社
+  parent_slot: C_FINANCIALS
+  label: 利益と営業キャッシュフロー
+  stop_when: 会計上の利益と営業CFの差異が非資金項目・運転資本・特殊要因へ分解できた時点。
+  questions:
+  - id_suffix: cash_conversion
+    label: 利益と営業CFの差異および運転資本の動き
+    question: 税引前利益・営業利益と営業キャッシュフローの差額はいくらか、減価償却・減損・運転資本増減の寄与は何か。
+    purpose: 利益の現金化効率と債権・在庫・前払の膨張リスクを確かめる。
+    request: キャッシュフロー計算書（または資金繰り表）、貸借対照表・勘定科目内訳明細書、運転資本明細
+- slot_id: C5_CAPITAL_ALLOC
+  tree: 全社
+  parent_slot: C_FINANCIALS
+  label: 投資と回収
+  stop_when: 設備投資・出資・M&Aの使途別支出と回収状況または減損・評価損が整理できた時点。
+  questions:
+  - id_suffix: capital_alloc
+    label: 設備投資・出資の支出と回収実績
+    question: 過去の設備投資・事業取得・出資にいくら投じ、維持投資と成長投資の内訳および回収・減損実績はどうか。
+    purpose: 資本配分の規律と投下資本の収益性を実績ベースで確認する。
+    request: キャッシュフロー計算書・固定資産台帳、設備投資・事業取得明細、減損・評価損明細
+- slot_id: C6_LIQUIDITY
+  tree: 全社
+  parent_slot: C_FINANCIALS
+  label: 支払能力と有利子負債
+  stop_when: 手元流動性・有利子負債・返済期限・融資枠および偶発債務が確認できた時点。
+  questions:
+  - id_suffix: liquidity_debt
+    label: 手元資金・有利子負債・返済予定と財務余力
+    question: 自由に使える現預金、有利子負債残高、返済スケジュール、融資枠および簿外・偶発債務はいくらか。
+    purpose: 短期の資金繰り耐性と財務レバレッジの制約条件を把握する。
+    request: 貸借対照表・預金残高明細、社債・借入金返済予定表、融資枠・当座貸越契約、偶発債務・保証明細
+- slot_id: C_ORG_GOV
+  tree: 全社
+  parent_slot: null
+  label: 経営・ガバナンス・統制
+  is_container: true
+  split_type: aspect_parallel
+  split_axis: 経営実行・所有と監督・開示信頼性と統制の組織観点
+  stop_when: 経営組織・株主構成と監督体制・監査および内部統制の重要指摘が確認できた時点。
+  questions: []
+- slot_id: C7_MANAGEMENT
+  tree: 全社
+  parent_slot: C_ORG_GOV
+  label: 経営・組織・人員・計画実績
+  stop_when: 経営陣の体制・部門別人員・公表計画と実績の乖離履歴が整理できた時点。
+  questions:
+  - id_suffix: management_track
+    label: 経営陣・組織人員および計画と実績の乖離
+    question: 経営陣・部門別人員の構成はどうなっており、過去の業績予想・中期計画と実績の差異はどの程度か。
+    purpose: 組織の実行能力と会社計画の保守性・再現性を検証する。
+    request: 役員一覧・組織図、従業員名簿・部門別人員表、過年度の事業計画・予算と実績比較資料
+- slot_id: C8_GOVERNANCE
+  tree: 全社
+  parent_slot: C_ORG_GOV
+  label: 株主構成・議決権・監督体制
+  stop_when: 主要株主・潜在株式・取締役会および関連当事者取引の全体像が確定した時点。
+  questions:
+  - id_suffix: shareholders_governance
+    label: 大株主・潜在株式・監督体制と関連当事者取引
+    question: 主要株主の持株比率、新株予約権等の潜在株式、独立役員を含む監督体制、および関連当事者取引の内容は何か。
+    purpose: 実質的な意思決定主体と少数株主・利害相反リスクを把握する。
+    request: 株主名簿・大株主の状況、新株予約権明細、ガバナンス体制資料、関連当事者取引・役員貸借明細
+- slot_id: C9_CONTROLS
+  tree: 全社
+  parent_slot: C_ORG_GOV
+  label: 開示信頼性・監査・事業継続
+  stop_when: 監査意見・訂正履歴・内部統制不備・訴訟や許認可リスクの有無が確認できた時点。
+  questions:
+  - id_suffix: audit_controls
+    label: 会計監査・内部統制・訂正開示と法令遵守
+    question: 監査意見、過年度の決算訂正、内部統制の重要な不備、訴訟・行政処分や事業継続上の制約はあるか。
+    purpose: 開示数値の信頼度と事業継続を脅かす統制・法務リスクを特定する。
+    request: 監査報告書・税務調査指摘履歴、内部統制・経理規程資料、訂正報告書、訴訟・許認可・リスク一覧
+- slot_id: E1_EVENTS_SCAN
+  tree: 個別事象
+  parent_slot: null
+  label: 重要な個別事象・異常取引の棚卸し
+  stop_when: 通常比較から分離すべき個別事象・非定型取引・調査案件の有無と影響範囲が特定できた時点。
+  questions:
+  - id_suffix: events_inventory
+    label: 重要な個別事象の発生経緯と損益・資金影響
+    question: 対象期間内に通常営業と切り分けて検証すべき重要事象（大型契約、資産取得、不祥事・訂正、減損・訴訟等）は何か、発生経緯と損益・資金影響はいくらか。
+    purpose: 一過性事象や非定型取引を通常事業の業績評価と混同せず、原因と未解決事項を分離する。
+    request: 適時開示・臨時報告書、IM・特別損益・後発事象注記、取締役会議事録・関連調査報告書
+  - id_suffix: nonstandard_tx
+    label: 非定型取引の契約・履行・決済・会計処理
+    question: 重要事象に紐づく非定型取引について、契約条件・履行と検収・資金移動・会計処理の4点に不整合や未履行はあるか。
+    purpose: 契約・実物または役務の履行・現金決済・会計計上の4者のずれを検証する。
+    request: 契約書・検収記録・入出金明細・会計処理に関する開示または注記
+entity_templates:
+  core:
+  - slot_id: B_PROFILE
+    label: 事業概要・顧客と商流
+    stop_when: 一取引における顧客・支払者・提供内容・契約構造が特定できた時点。
+    questions:
+    - id_suffix: commercial_flow
+      label: 製品・サービス、顧客層と一取引の商流
+      question: この事業は何を提供し、誰が選定・利用・支払いを担い、どの販売経路と課金方式で取引されるか。
+      purpose: 売上規模の前提となる顧客実態と商流上の取り分を特定する。
+      request: 事業説明資料・IM、製品・サービス一覧、主要契約書・販売経路資料
+  - slot_id: B_MARKET_COMP
+    label: 市場需要と競争力
+    stop_when: 同一定義の市場推移・代替手段・競合との差別化根拠が一次資料で確認できた時点。
+    questions:
+    - id_suffix: market_comp
+      label: 市場需要・代替手段と競争優位性
+      question: 同一定義の市場数量・金額はどう推移しており、代替手段や競合に対して顧客が自社を選ぶ根拠は何か。
+      purpose: 市場全体の追い風・逆風と個別事業の競争力を分離して評価する。
+      request: 市場統計、競合資料、顧客継続率・導入実績・切替コストに関する資料
+  - slot_id: B_REVENUE_MARGIN
+    label: 売上発生と採算構造
+    stop_when: 数量・単価・変動費・固定費から事業損益への接続が照合できた時点。
+    questions:
+    - id_suffix: revenue_margin
+      label: 数量・単価と限界利益・事業損益の分解
+      question: 事業の売上高はどの数量と単価に分解でき、変動費・固有固定費・共通費配賦ごとの採算構造はどう推移しているか。
+      purpose: 売上の増減要因と利益率の変化を数量・価格・費用構造へ接続する。
+      request: 事業別売上・原価・販管費明細、主要KPI推移表
+  - slot_id: B_SUPPLY_CAPITAL
+    label: 供給体制と必要資本・資金回収
+    stop_when: 供給制約・許認可・運転資本および設備投資の回収構造が特定できた時点。
+    questions:
+    - id_suffix: supply_capital
+      label: 供給能力・許認可制約と必要資本・資金回収
+      question: 事業運営に必要な人員・設備・仕入先・許認可の制約は何か、また売掛・在庫・設備投資の資金回収サイクルはどうか。
+      purpose: 成長時の供給ボトルネックと必要な追加資本負担を見積もる。
+      request: 設備・稼働実績、主要仕入先・許認可一覧、債権債務・設備投資明細
+  supporting:
+  - slot_id: B_FLOOR_PROFILE
+    label: サービス・法人・セグメント位置づけ
+    stop_when: 事業内容・担当法人・報告セグメント帰属が一次資料で確認できた時点。
+    questions:
+    - id_suffix: floor_profile
+      label: 事業内容・担当法人とセグメント帰属
+      question: この事業の提供内容、運営法人、および全社セグメント上の位置づけは何か。
+      purpose: 準主力事業の輪郭と連結上の帰属先を明確にする。
+      request: 有価証券報告書・IMの事業概要、関係会社・部門一覧、サービス紹介資料
+  - slot_id: B_FLOOR_COMMERCIAL
+    label: 顧客・商流・課金
+    stop_when: 主な顧客層・商流・課金モデルが確認できた時点。
+    questions:
+    - id_suffix: floor_commercial
+      label: 顧客属性・商流と課金モデル
+      question: 主な顧客層、販売経路、および固定・従量などの課金方式はどのようになっているか。
+      purpose: 収益発生の仕組みと主力事業との違い・関連性を把握する。
+      request: サービス料金体系、事業説明資料・IM、主要契約形態の資料
+  - slot_id: B_FLOOR_ECONOMICS
+    label: 売上・KPI・採算
+    stop_when: 売上規模・主要KPI・損益寄与の水準が確認できた時点。
+    questions:
+    - id_suffix: floor_economics
+      label: 売上規模・主要KPIと損益寄与
+      question: この事業の売上高、主要KPI、および営業利益または赤字負担の推移はいくらか。
+      purpose: 全社損益に対する寄与度と成長・改善の方向性を定量確認する。
+      request: セグメント別・子会社別または部門別の決算・月次PL数値、事業説明資料
+  - slot_id: B_FLOOR_RISKS
+    label: 主要リスク・未確認事項
+    stop_when: 固有の事業リスク・依存先・未開示事項が洗い出せた時点。
+    questions:
+    - id_suffix: floor_risks
+      label: 主要リスク・依存関係と未確認事項
+      question: この事業に固有の顧客・仕入先依存、規制・契約リスク、および開示から確認できない未確認事項は何か。
+      purpose: 準主力事業から全社へ波及し得る下振れ要因を見落とさない。
+      request: 事業リスク整理資料、子会社・部門注記、主要契約・関連資料
+  minor:
+  - slot_id: B_IDENTITY_OVERVIEW
+    label: 事業・出資の概要と法人・セグメント帰属
+    stop_when: 事業または法人の概要・持分・セグメント帰属が確認できた時点。
+    questions:
+    - id_suffix: identity_overview
+      label: 事業・法人の概要と帰属セグメント
+      question: この小規模事業または子会社・出資先は何を行っており、どの法人・報告区分に帰属するか。
+      purpose: すべての構成法人・事業を一覧上で追跡し、見落としを防ぐ。
+      request: 関係会社・部門一覧、事業概要・IM、出資・設立に関する資料
+  - slot_id: B_IDENTITY_STAGE
+    label: 現在フェーズ・投下資本と損益影響
+    stop_when: 現在フェーズ・投下資本・直近損益および潜在的リスクが確認できた時点。
+    questions:
+    - id_suffix: identity_stage
+      label: 現在フェーズ・投下資本と全社損益への影響
+      question: 現在の事業フェーズ、累計投下資本・貸付・保証の有無、および全社損益への影響規模はいくらか。
+      purpose: 重要度区分が小規模であることの妥当性と、将来の減損・追加負担リスクを確認する。
+      request: 関係会社貸付・債務保証明細、子会社・部門別損益・減損資料、関連開示・取締役会資料
+event_perspectives:
+- 発生と発覚の経緯
+- 当事者と影響範囲
+- 原因と根拠
+- 損益・資金への影響
+- 対応と復旧
+- 監督・再発防止
+- 未解決事項
+transaction_perspectives:
+- 契約条件
+- 履行と検収
+- 決済と資金移動
+- 会計処理

@@ -1,0 +1,16 @@
+# 架空の記入例。ファイル名、検査結果、採用の記録も例示であり、実際の納品や承認を示さない。
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: understanding.output
+id: U1
+input_id: Pending2
+input_revision: r1
+state: 入力不足
+files: []
+checks: []
+remaining:
+  - 対象とする資料の範囲が不明。
+usable: 依頼の範囲だけ記録した。
+resume_when: 全件に含める対象を決める。

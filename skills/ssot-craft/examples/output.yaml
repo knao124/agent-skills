@@ -1,0 +1,147 @@
+schema_version: '1.0'
+example: true
+revision: r1
+access: 社内
+kind: research.output
+id: R1
+input_id: IN1
+input_revision: r1
+state: 完了
+data:
+  id: E1
+  revision: r1
+  as_of: '2025-09-30'
+  scope: つばめ通信の国内SMS
+  sources:
+  - id: S8
+    title: つばめ通信　配信年報
+    revision: 第2版
+    locator: p.8
+    access: 社内
+    quote: 国内SMSの上期配信数は2024年が100万通、2025年が120万通。
+  - id: S9
+    title: つばめ通信　配信年報
+    revision: 第2版
+    locator: p.9
+    access: 社内
+    quote: 取消分を含む。請求対象の通数は別集計。
+  branches:
+  - id: B1
+    tree: 個別事業
+    parent_id: null
+    label: 国内SMSの配信数
+    axis: 事業
+    grain: 事業全体の通数
+    stop_when: 認証とその他の増減が合計に一致するか、内訳に必要な資料を特定できた時点。
+    granularity_level: 事業
+  - id: B2
+    tree: 個別事業
+    parent_id: B1
+    label: 認証用途
+    axis: 配信用途
+    grain: 用途別の通数
+    granularity_level: 用途
+    stop_when: 用途別の数を合計と照合できる。
+  facts:
+  - id: F1
+    status: 事実
+    subject: つばめ通信の国内SMS
+    metric: 配信数
+    period: 2024年上期
+    definition: 取消分を含む配信数
+    value: 100万通
+    number: 100
+    unit: 万通
+    access: 社内
+    source_ids:
+    - S8
+    - S9
+    verification: 年報第2版の期間、表の数値、取消分の注記を照合。
+    notes:
+    - 請求対象の通数とは異なる。
+  - id: F2
+    status: 事実
+    subject: つばめ通信の国内SMS
+    metric: 配信数
+    period: 2025年上期
+    definition: 取消分を含む配信数
+    value: 120万通
+    number: 120
+    unit: 万通
+    access: 社内
+    source_ids:
+    - S8
+    - S9
+    verification: 年報第2版の期間、表の数値、取消分の注記を照合。
+    notes:
+    - 請求対象の通数とは異なる。
+  - id: F3
+    status: 事実
+    subject: つばめ通信の国内SMS
+    metric: 配信数の前年同期比
+    period: 2024年上期と2025年上期
+    definition: 取消分を含む配信数の伸び率
+    value: 20％増
+    number: 20
+    unit: '%'
+    access: 社内
+    source_ids: []
+    verification: 同じ期間幅、集計基準、単位を確認し、元の値から再計算。
+    calculation:
+      operation: 増減率
+      inputs:
+      - F1
+      - F2
+      formula: (120 - 100) / 100 × 100
+    notes:
+    - 売上高の伸び率は分からない。
+  questions:
+  - id: Q1
+    branch_id: B1
+    label: 総通数の推移
+    question: 配信数は前年同期からどれだけ増えたか。
+    period: 2024年上期と2025年上期
+    purpose: 用途別の増減を合計値と照合する。
+    coverage: 確認済
+    checked: 年報第2版の8〜9ページ
+    answer: 当年は120万通で前年より20万通、20％増えた。
+    refs:
+    - F1
+    - F2
+    - F3
+    context: []
+    counter_refs: []
+    caveats:
+    - 取消分を含む。
+    granularity_level: 事業
+  - id: Q2
+    branch_id: B2
+    label: 認証用の増減
+    coverage: 未確認
+    refs: []
+    context:
+    - F1
+    - F2
+    counter_refs: []
+    caveats: []
+    question: 国内SMSの増加20万通のうち、認証用は何通増減したか。
+    period: 2024年上期と2025年上期
+    purpose: 認証手段の変更が影響する範囲を確かめる。
+    checked: 年報第2版の8〜9ページで総通数と取消分の扱いを確認した。用途別の記載はない。
+    request: 両期の認証用とその他の用途別通数。取消分は両期とも同じ基準で集計する。
+    granularity_level: 用途
+  reading_order:
+  - Q1
+  - Q2
+  highlights:
+  - 総通数は20％増えた。認証用の内訳は分からない。
+  analysis: 一般
+files:
+- format: html
+  path: research.html
+checks:
+- item: 対象と出典・回答の照合
+  result: 合格
+  detail: 取消分の注記を保持。
+remaining:
+- 認証用の通数は未確認。

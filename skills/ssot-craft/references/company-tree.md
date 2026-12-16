@@ -1,5 +1,7 @@
 # 企業調査のツリーを作る
 
+> **v2.0 企業分析パック（`domain_pack: corporate`）**: 現行の企業分析は `assets/packs/corporate.yaml` と `assets/packs/overlays/bm/*.yaml` を使い、`scripts/compose_design.py` で設計する。`orientation.entities` に全報告区分・全子会社・全事業を列挙し、`core`（下限4問・観点別葉枝）、`supporting`（下限2問・エンティティ葉枝）、`minor`（下限1問・エンティティ葉枝）の重要度区分で枝の過膨張を防ぐ。ハイブリッド枝（子枝と直接問いの混在）は禁止し、実査で設計スロットやエンティティを統合・保留する場合は `scope_decisions` または `tree_changes` に必ず記録する。詳細は [パックと機械ゲート](packs-and-gates.md) を参照。
+
 調査の設計では「どんな資料があればこの問いに答えられるか」を先に考える。収集担当は並行して、分類の決まっていない事実も記録する。初読の後に案を修正する。台帳の件数から枝の数を決めない。
 
 ## 1　全社、個別事業、個別事象を分ける

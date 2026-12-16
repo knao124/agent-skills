@@ -1,0 +1,33 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_TECH_D1
+data:
+  subject: 架空分散キュー基盤 HarborMQ
+  purpose: 取り込み・永続化・監視の各サブシステム構成と障害耐性・性能制約を整理する。
+  as_of: '2026-03-31'
+  scope: HarborMQ v3.4 設計書および負荷試験報告書
+  mode: 設計
+  web: false
+  domain_pack: tech-architecture
+  entities_seed:
+    - id: ENT_INGEST
+      name: 取り込みゲートウェイ
+      kind: module
+      parent_entity_id: null
+      tier: core
+      tier_reason: 外部クライアントからの全メッセージを受け付ける入口層。
+    - id: ENT_BROKER
+      name: 永続化ブローカー群
+      kind: module
+      parent_entity_id: null
+      tier: core
+      tier_reason: ログ追記と複製合意を担う中核ストレージ層。
+    - id: ENT_METRICS
+      name: 監視エクスポーター
+      kind: module
+      parent_entity_id: null
+      tier: minor
+      tier_reason: メトリクス収集のみを担う補助コンポーネント。

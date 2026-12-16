@@ -1,0 +1,61 @@
+kind: domain_overlay
+id: bm/saas
+title: SaaS・継続課金ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 期首ARR ＋ 新規ARR ＋ 拡張ARR − 縮小ARR − 解約ARR（契約ベースと会計売上を分離）
+operations:
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_SAAS_ARR_BRIDGE
+  label: ARR/MRR分解・継続率と限界原価
+  split_type: formula
+  split_axis: ARR増減（新規・拡張・縮小・解約）・継続率・インフラサポート原価の収益式要素
+  boundary_rule:
+    unit: 契約アカウントおよびコホート別の月次・四半期実績
+    split_example: ARRの増減ブリッジ、NRR/GRR、課金単位・契約期間、インフラ・サポート原価を分解する
+    keep_example: 初期導入のスポット売上を継続課金ARRに混在させない
+  stop_when: ARR増減・NRR/GRR・課金単位・クラウドおよびサポート原価から粗利構造が照合できた時点。
+  questions:
+  - id_suffix: arr_bridge
+    label: ARR/MRRの増減分解（新規・拡張・縮小・解約）
+    question: 対象期間のARRまたはMRRは、期首残高に新規・拡張・縮小・解約を加減すると期末残高と一致するか。
+    purpose: 成長が新規獲得依存か既存拡張主導かを区別し、解約による目減りを把握する。
+    request: 月次ARR/MRRブリッジ表、契約別課金台帳
+  - id_suffix: nrr_grr
+    label: NRR・GRRとコホート別継続率
+    question: 金額ベースの継続率（NRR・GRR）および社数ベースの解約率は、顧客規模別・導入時期別にどう推移しているか。
+    purpose: 大口拡張による中小解約の覆い隠しを防ぎ、継続収益の安定性を測る。
+    request: コホート別継続率表、解約理由ログ
+  - id_suffix: pricing_contract
+    label: 課金単位・契約期間と前受収益
+    question: 課金単位（席数・従量・機能階層）、契約期間（月次・年次）、および年額前払いに伴う前受収益の推移はどうか。
+    purpose: 会計上の売上認識とキャッシュ回収タイミングの差を把握する。
+    request: 料金体系表、契約期間別構成、契約負債・前受収益注記
+  - id_suffix: infra_support_cogs
+    label: クラウド・外部API・サポートの限界原価
+    question: 売上原価のうちクラウド基盤・外部API・カスタマーサポート人件費・ソフト償却の構成と売上比推移はいくらか。
+    purpose: 規模拡大に伴う粗利率の改善余地と従量コストの制約を特定する。
+    request: 売上原価の費目別明細、ソフトウエア償却明細
+- op: adds
+  parent_slot: B_MARKET_COMP
+  slot_id: BM_SAAS_RETENTION_MOAT
+  label: 解約要因と切替コスト
+  stop_when: 解約理由の分類と既存顧客の切替コスト根拠が確認できた時点。
+  questions:
+  - id_suffix: churn_switching
+    label: 解約の主因と切替コストの構造
+    question: 解約の主要因（競合乗換・内製化・倒産/縮小・活用不足）の構成と、データ移行・業務定着に伴う切替コストはどの程度か。
+    purpose: 価格競争に晒されやすい機能か業務基盤として定着しているかを区別する。
+    request: 解約理由集計、導入・移行期間の記録、競合比較資料
+- op: adds
+  parent_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_SAAS_CAC_PAYBACK
+  label: 獲得効率（CAC）と回収期間
+  stop_when: 販売・マーケティング費と新規粗利ARRからCAC回収期間が照合できた時点。
+  questions:
+  - id_suffix: cac_payback
+    label: 顧客獲得コスト（CAC）と回収期間
+    question: 新規獲得に要した営業・マーケティング費を新規獲得粗利ARRで割った回収期間（月数）はどう推移しているか。
+    purpose: 成長投資の回収効率と営業費削減時の成長減速リスクを定量評価する。
+    request: 営業・マーケティング費明細、新規受注ARR推移

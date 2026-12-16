@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Layer-1 mechanical linter for PPTX slide decks (pptx-craft).
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml", "jsonschema", "python-pptx>=1.0", "pymupdf>=1.24,<2", "pillow", "fonttools"]
+# ///
+"""Layer-1 mechanical linter for PPTX slide decks.
 
 Design principles:
   - FAIL: objective defects that must be fixed before review (draft remnants,
@@ -33,7 +37,7 @@ from typing import Any
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE_TYPE
-from pptx.enum.text import MSO_ANCHOR
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 
@@ -87,7 +91,7 @@ COUNT_HEADING_SLOP_RE = re.compile(
 
 # L1-02: Cover / divider AI-slop metadata (WARN)
 COVER_PAGE_COUNT_RE = re.compile(
-    r'本編\s*\d+\s*(?:頁|ページ|枚)|(?:補足資料|Appendix)[^\n]{0,12}\d+\s*(?:頁|ページ|枚)',
+    r'本編\s*\d+\s*(?:頁|ページ|枚)|(?:補足資料|Appendix)\s*[:：]?\s*(?:全\s*)?\d+\s*(?:頁|ページ|枚)(?!\s*(?:で|に|の|より|から|を|へ|参照|を参照))',
     re.I,
 )
 COVER_PIPE_EYEBROW_RE = re.compile(r'[^|｜\n]{2,30}\s*[|｜]\s*[^|｜\n]{2,30}\s*[|｜]\s*[^|｜\n]{2,30}')
@@ -117,8 +121,9 @@ NON_KPI_HEADER_RE = re.compile(r'^(?:20\d{2}年?|\d+\s*/\s*\d+|p\.\d+|Step\s*\d+
 
 # L1-12: Flag candidates for review, never infer who did what.
 DEFAULT_ACTOR = (
-    r'当社|同社|自社|対象会社|発行会社|第三者委(?:員会)?|特別調査委(?:員会)?|顧客(?:企業)?|銀行|株主|'
-    r'監査人|経営陣|取締役会|投資家|買い手|売り手|売主|買主|取引先|社長|会長|法人|'
+    r'当社|同社|自社|対象会社|発行会社|第三者委(?:員会)?|特別調査委(?:員会)?|監査等委員会|監査役会?|委員会|'
+    r'顧客(?:企業)?|銀行|株主|監査人|経営陣|取締役会|投資家|買い手|売り手|売主|買主|取引先|社長|会長|法人|'
+    r'システム|基盤|モジュール|サービス|チーム|読者|著者|開発者|利用者|運用者|部門|組織|政府|当局|'
     r'株式会社[一-龥ァ-ヶーA-Za-z0-9]{1,24}|[一-龥ァ-ヶーA-Za-zＡ-Ｚ]+社|[ァ-ヶー]{3,}|[A-Z]{2,}[0-9]*'
 )
 ACTION_RE = re.compile(
@@ -134,7 +139,7 @@ ACTION_LABEL_RE = re.compile(
     r'(?P<label>取得|買収|売却|譲渡|借入|相殺(?:決済)?|'
     r'請求|決議|支払|前払|(?<!年)回収|転売|出資|返済|送金|保証|実行|計上)(?=$|[（(、])'
 )
-SOURCE_RE = re.compile(r'^(?:[※*＊]\s*\d*\s*)?(?:出典|出所|資料出所|参考文献|ソース|sources?)\s*[:：\s]', re.I)
+SOURCE_RE = re.compile(r'^(?:[※*＊]\s*\d*\s*)?(?:出典|出所|資料出所|参考文献|ソース|原資料抜粋|sources?)\s*[:：\s]', re.I)
 BULLET_RE = re.compile(r'^(?:[・•●■◆▶✓①-⑳]|[-*]\s|[0-9０-９]+[.．)）](?!\d))')
 TRANSFER_RE = re.compile(r'送金|譲渡|貸し付け|融資|相殺|借入|借り')
 ARROW_RE = re.compile(r'(?:→|⇒|➜|->|=>)')
@@ -144,7 +149,8 @@ def actor_pattern(actors: list[str] | None) -> re.Pattern[str]:
     names = '|'.join(re.escape(a.strip()) for a in actors or [] if a.strip())
     # 「銀行から」「対象会社の株を」は相手や対象。「当社の取得」のような動作主の「の」は認める。
     return re.compile(
-        rf'(?:{names or DEFAULT_ACTOR})(?:日本法人|銀行|社長|副社長|氏|様)?\s*'
+        rf'(?:{names or DEFAULT_ACTOR})(?:日本法人|銀行|社長|副社長|氏|様)?'
+        r'(?:（[^）\n]{1,24}）|\([^)\n]{1,24}\))?\s*'
         r'(?:(?P<subject>は|が|の(?=取得|買収|出資|判断|決定|請求|保証|借入|返済|流出|離反|売却|相殺))'
         r'|(?P<other>から|に|へ|と|の|を))'
     )
@@ -254,26 +260,94 @@ class ReadingBlock:
 
 SYMBOL = r'[①-⑳]|(?<![A-Za-zＡ-Ｚ])(?:[XYZＸＹＺ][A-ZＡ-Ｚ]?|[ABＡＢ])社(?!員|長|内)|(?<![A-Z0-9-])[AFS]-\d{2,}(?!\d)'
 SYMBOL_RE = re.compile(SYMBOL)
-ABBR = r'(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,11}(?![A-Za-z0-9])'
+ABBR = r'(?<![A-Za-z0-9-])(?:[A-Z]{2,6}-[A-Z]{2,4}|[A-Z][A-Z0-9]{1,11})(?![A-Za-z0-9-])'
+ACRONYM_RE = re.compile(r'(?<![A-Za-z0-9-])(?:[A-Z]{2,6}-[A-Z]{2,4}|[A-Z]{2,6})(?![A-Za-z0-9-])')
+COMMON_ACRONYMS = frozenset({
+    'PDF', 'URL', 'HTML', 'HTTP', 'HTTPS', 'PPTX', 'YAML', 'JSON', 'CSV', 'PNG', 'SVG',
+    'API', 'SQL', 'CSS', 'XML', 'UTF', 'SHA', 'ID', 'NO', 'OK', 'NG', 'VS', 'FY', 'CY',
+    'Q1', 'Q2', 'Q3', 'Q4', 'H1', 'H2', 'IT', 'AI', 'DX', 'IR', 'PR', 'HR', 'EC', 'IP',
+    'OS', 'UI', 'UX', 'PC', 'TV', 'SMS', 'PL', 'CF', 'KPI', 'B2B', 'B2C', 'CEO', 'CFO',
+    'COO', 'CTO', 'IPO', 'ROE', 'ROA', 'PER', 'PBR', 'EPS', 'ARR', 'MRR', 'NRR', 'GRR',
+    'CAC', 'LTV', 'SLA', 'RTO', 'RPO', 'SDK', 'CLI', 'CPU', 'RAM', 'SSD', 'DNS', 'TLS',
+    'SSL', 'SSH', 'MVP', 'FAQ', 'ABC', 'XYZ', 'JP', 'US', 'UK', 'EU', 'TOB',
+    'ISO', 'POS', 'QA', 'DD', 'IM', 'ODM', 'OEM', 'EMS', 'MPEG', 'ESG', 'BPO', 'ERP', 'CRM',
+    'MES', 'CAD', 'CAM', 'BOM', 'EOL', 'ROI', 'EBIT', 'EBITDA', 'CAGR', 'WACC', 'DCF',
+    'LBO', 'NDA', 'LOI', 'MOU', 'OKR', 'TCO', 'YOY', 'QOQ', 'MOM',
+})
 TERM = rf'{SYMBOL}|{ABBR}|[一-龥々ァ-ヶー]{{2,24}}'
 TERM_RE = re.compile(rf'(?:{TERM})(?=とは(?!異な|いえ|限ら)|は[^。\n、]{{1,60}}を(?:指す|いう|意味する))')
 ALIAS_RE = re.compile(rf'[一-龥々ァ-ヶーぁ-んA-Za-z]{{2,}}[（(](?:以下[、, ]*)?[「"]?({SYMBOL}|{ABBR})[」"]?[）)]')
+MULTI_ALIAS_RE = re.compile(r'[一-龥々ァ-ヶーぁ-んA-Za-z]{2,}[（(](?:以下[、, ]*)?[「"]?([A-Z0-9][A-Z0-9\s/-]{1,32})[」"]?[）)]')
+QUOTED_BRAND_RE = re.compile(r'「([^「」\n]{2,36})」')
+KATA_BRAND_RE = re.compile(r'[ァ-ヶー]{2,}([A-Z]{2,6})(?![A-Za-z0-9-])')
+UPPER_KATA_BRAND_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6})[ァ-ヶー]{2,}')
+CORP_PREFIX_RE = re.compile(r'株式会社\s*([A-Z][A-Z0-9\s&-]{1,24})')
+CORP_SHA_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,8}(?:\s+[A-Z]{2,8})*)社')
+JP_MIXED_CORP_RE = re.compile(
+    r'[一-龥々ァ-ヶー]{2,}([A-Z]{2,6})(?=銀行|信託|証券|商事|電機|重工|工業|製作所|製薬|ホールディングス|グループ|社|向け|協業|案件|基板)'
+)
+MULTI_WORD_BRAND_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,8}(?:\s+[A-Z]{2,8}){2,})(?![A-Za-z0-9-])')
+NOUN_QUALIFIED_BRAND_RE = re.compile(
+    r'(?<![A-Za-z0-9-])([A-Z]{2,6})(?=案件|事業|サービス|製品|アプリ|ツール|ブランド|システム|基盤|協業|提携|クラウド|モデル|店舗|認証|規格|向け|端末|基板|工場)'
+)
 LABEL_RE = re.compile(rf'(?:{SYMBOL}|{ABBR})(?:[・、/と](?:{SYMBOL}|{ABBR}))*(?=[:：＝=]|は)')
 ROLE = r'仕入先|販売先|取引先|売掛先|発注先|転売先|売主|買主|貸主|借主|買い手|売り手|供給元|代理店|対象会社'
 PAGE_RE = re.compile(
     r'(?<![A-Za-z])(?:p[.．]|スライド|slide)\s*(\d+)(?!\d|枚)|'
     r'(?:第\s*)?(\d+)\s*(?:頁|ページ)(?=目?の|参照|を参照|で|に)', re.I)
+SOURCE_PAGE_PREFIX_RE = re.compile(
+    r'(?:PDF|IM|DD|報告書|有報|有価証券報告書|補足資料|決算短信|決算書|財務諸表|試算表|年報|開示|適時開示|別紙|原資料|資料|抜粋|契約書|計画書|中計|説明会|第\d+版|第\d+期|\d{2,4}/\d{1,2}期|\d{4}年\d{1,2}月期|FY\d{2,4})(?:\s*(?:\d{2,4}/\d{1,2}期|第\d+期|FY\d{2,4}))?[・／/\s（(]*$',
+    re.I,
+)
+EXCERPT_LOCATOR_RE = re.compile(
+    r'^p[.．]\s*\d+(?:\s*[〜～–、,/-]\s*\d+)?\s*[（(][^）)\n]{1,40}[）)]$',
+    re.I,
+)
 PAGE_LIST_RE = re.compile(r'p[.．]\s*\d+(?:\s*[〜～–、,/-]\s*\d+)+', re.I)
 NAMED_REF_RE = re.compile(r'「([^「」\n]{2,40})」(?:を|のページを)?参照')
 
 
+def proper_noun_tokens(text: str) -> Iterator[str]:
+    """Yield uppercase brand/company/qualified proper-noun tokens exempt from undefined-acronym warnings."""
+    for m in MULTI_ALIAS_RE.finditer(text):
+        for tok in ACRONYM_RE.finditer(m.group(1)):
+            yield tok[0]
+    for m in QUOTED_BRAND_RE.finditer(text):
+        inner = m.group(1)
+        if re.search(r'[一-龥々ァ-ヶーぁ-ん\s]', inner):
+            for tok in ACRONYM_RE.finditer(inner):
+                yield tok[0]
+    for m in KATA_BRAND_RE.finditer(text):
+        yield m.group(1)
+    for m in UPPER_KATA_BRAND_RE.finditer(text):
+        yield m.group(1)
+    for m in CORP_PREFIX_RE.finditer(text):
+        for tok in ACRONYM_RE.finditer(m.group(1)):
+            yield tok[0]
+    for m in CORP_SHA_RE.finditer(text):
+        if SYMBOL_RE.fullmatch(m.group(0)):
+            continue
+        for tok in ACRONYM_RE.finditer(m.group(1)):
+            yield tok[0]
+    for m in JP_MIXED_CORP_RE.finditer(text):
+        yield m.group(1)
+    for m in MULTI_WORD_BRAND_RE.finditer(text):
+        for tok in ACRONYM_RE.finditer(m.group(1)):
+            yield tok[0]
+    for m in NOUN_QUALIFIED_BRAND_RE.finditer(text):
+        yield m.group(1)
+
+
 def definitions(text: str) -> Iterator[tuple[str, int]]:
-    """Yield (name, offset) only for introductions, never for a bare mention."""
+    """Yield (name, offset) only for true glossary introductions, never for a bare mention."""
     for m in TERM_RE.finditer(text):
         yield m[0], m.start()
     for m in ALIAS_RE.finditer(text):
         yield m[1], m.start(1)
     for m in LABEL_RE.finditer(text):
+        # Skip trailing token of a multi-word uppercase brand name (e.g. 「UZ APPSは…」).
+        if m.start() >= 2 and re.search(r'[A-Z]{2,}\s+$', text[:m.start()]):
+            continue
         # Distinguish a glossary entry from an ordinary topic like 「X社は購入した」.
         tail = text[m.end():]
         if tail.startswith('は') and not re.match(
@@ -286,6 +360,8 @@ def definitions(text: str) -> Iterator[tuple[str, int]]:
             yield label[0], m.start() + label.start()
     for m in re.finditer(rf'{SYMBOL}|{ABBR}', text):
         before, after = text[:m.start()], text[m.end():]
+        if m.start() >= 2 and re.search(r'[A-Z]{2,}\s+$', before):
+            continue
         if (re.match(r'[（(][一-龥ァ-ヶーぁ-ん]{2,24}[）)]', after)
                 or ('①' <= m[0] <= '⑳' and is_item_number(text, m.start())
                     and re.match(r'\s+[^。、\n]{1,30}(?:売掛金|債務|取引|購入|代金)', after))
@@ -295,39 +371,62 @@ def definitions(text: str) -> Iterator[tuple[str, int]]:
 
 
 def is_item_number(text: str, offset: int) -> bool:
-    # 「① 会社概要」「①調査、②交渉」は見出し。「④を回収」「売掛金④」は参照。
+    # 「① 会社概要」「①調査、②交渉」「論点①②③のうち」は見出し・連番。「④を回収」「売掛金④」は参照。
     before = text[:offset].rstrip(' \t　')
     after = text[offset + 1:].lstrip()
     if before.endswith('第') and after.startswith('章'):
         return True
-    return (not re.match(r'は(?!じめに)|[がをのとにへも・〜～①-⑳]|から|だけ', after)
-            and (not before or before[-1] in '。\n、,：:／/｜|（('
-                 or (text[offset - 1].isspace() and bool(re.search('[①-⑳]', before)))))
+    if (after and '①' <= after[0] <= '⑳') or (before and '①' <= before[-1] <= '⑳'):
+        return True
+    if not after or re.match(r'は(?!じめに)|[がをのとにへも・〜～①-⑳）)]|から|だけ', after):
+        return False
+    if not before or before[-1] in '。\n、,：:／/｜|（(はがをに':
+        return True
+    return bool(re.search('[①-⑳]', before)) and not re.search(
+        r'(?:売掛金|購入債務|買掛金|貸付金|債務|取引|債権)$', before
+    )
 
 
-def reference_warnings(blocks: list[ReadingBlock], slide_count: int) -> list[Issue]:
+def reference_warnings(
+    blocks: list[ReadingBlock],
+    slide_count: int,
+    *,
+    check_undefined_acronyms: bool = False,
+    cover_slide: bool = False,
+) -> list[Issue]:
     blocks.sort(key=lambda b: (b.slide, b.top, b.left))
     first: dict[str, tuple[int, int]] = {}
+    proper_known: set[str] = set()
     headings: dict[str, int] = {}
     for index, block in enumerate(blocks):
         if block.heading:
             headings.setdefault(block.text, block.slide)
         for name, offset in definitions(block.text):
             first[name] = min(first.get(name, (index, offset)), (index, offset))
+        proper_known.update(proper_noun_tokens(block.text))
+        if cover_slide and block.slide == 1:
+            for m in ACRONYM_RE.finditer(block.text):
+                tok = m[0]
+                if len(tok) >= 3 and not SYMBOL_RE.fullmatch(tok):
+                    proper_known.add(tok)
 
     # Ordinary terms require evidence of a later definition. Symbols are checked even without one.
     names = sorted((n for n in first if not SYMBOL_RE.fullmatch(n)), key=len, reverse=True)
-    terms = '|'.join(re.escape(n) if JP_CHAR_RE.search(n) else rf'(?<![A-Za-z0-9]){re.escape(n)}(?![A-Za-z0-9])'
+    terms = '|'.join(re.escape(n) if JP_CHAR_RE.search(n) else rf'(?<![A-Za-z0-9-]){re.escape(n)}(?![A-Za-z0-9-])'
                      for n in names)
     uses = re.compile(SYMBOL + ('|' + terms if terms else ''))
     warnings = []
     seen = set()
     for index, block in enumerate(blocks):
         text, page = block.text, block.slide
-        # A standalone range in a contents table maps chapters without assuming their content.
-        if PAGE_LIST_RE.fullmatch(text):
+        # A standalone range in a contents table or excerpt locator caption is not a forward slide ref.
+        if PAGE_LIST_RE.fullmatch(text) or EXCERPT_LOCATOR_RE.fullmatch(text):
             continue
-        targets = [int(m[1] or m[2]) for m in PAGE_RE.finditer(text)]
+        targets = [
+            int(m[1] or m[2])
+            for m in PAGE_RE.finditer(text)
+            if not SOURCE_PAGE_PREFIX_RE.search(text[:m.start()])
+        ]
         targets.extend(headings.get(m[1], 0) for m in NAMED_REF_RE.finditer(text))
         for target in targets:
             if page < target <= slide_count and (page, target) not in seen:
@@ -354,6 +453,28 @@ def reference_warnings(blocks: list[ReadingBlock], slide_count: int) -> list[Iss
                     reason = '同じページの後の箇所で初めて定義しています'
             seen.add((page, name))
             warnings.append(Issue('WARN', 'L1-13', page, f'見出し・リード文に「{name}」が登場します。{reason}。初出で説明してください'))
+        if check_undefined_acronyms:
+            for m in ACRONYM_RE.finditer(text):
+                name = m[0]
+                if text[m.end():].startswith(('…', '...')):
+                    continue
+                if (
+                    name in COMMON_ACRONYMS
+                    or name in first
+                    or name in proper_known
+                    or SYMBOL_RE.fullmatch(name)
+                    or (page, name) in seen
+                ):
+                    continue
+                seen.add((page, name))
+                warnings.append(
+                    Issue(
+                        'WARN',
+                        'L1-13',
+                        page,
+                        f'見出し・リード文に「{name}」が登場します。初出までに定義が見つかりません。初出で説明してください',
+                    )
+                )
     return warnings
 
 
@@ -520,6 +641,7 @@ def lint_pptx(
     max_chars: int = 750,
     max_bullet_chars: int = 160,
     max_accent_colors: int = 5,
+    deck_type: str = "general",
 ) -> list[Issue]:
     prs = Presentation(path)
     slide_w = int(prs.slide_width)
@@ -535,6 +657,11 @@ def lint_pptx(
     reading_blocks: list[ReadingBlock] = []
 
     for s_idx, slide in enumerate(prs.slides, start=1):
+        # Ignore navigation numbers only on a tree with real internal jumps.
+        is_tree = deck_type == 'understanding' and any(
+            sh.name == 'toc-jump' and sh._element.xpath('.//a:hlinkClick[@action="ppaction://hlinksldjump"]')
+            for sh in slide.shapes
+        )
         slide_texts: list[str] = []
         accent_colors: set[str] = set()
         text_boxes: list[tuple[int, int, int, int, str]] = []
@@ -633,12 +760,13 @@ def lint_pptx(
                         if m:
                             issues.append(Issue('WARN', 'L1-02', s_idx, f'{msg}: 「{m.group(0)}」'))
                 # L1-02: Cover/divider page-count metadata & 3-segment pipe eyebrow
-                m_pc = COVER_PAGE_COUNT_RE.search(txt)
-                if m_pc:
-                    issues.append(Issue(
-                        'WARN', 'L1-02', s_idx,
-                        f'表紙・中扉にページ数メタデータがあります（人間は表紙に頁数を書かないため削除を検討）: 「{m_pc.group(0)}」',
-                    ))
+                if s_idx == 1 or not check_actions:
+                    m_pc = COVER_PAGE_COUNT_RE.search(txt)
+                    if m_pc:
+                        issues.append(Issue(
+                            'WARN', 'L1-02', s_idx,
+                            f'表紙・中扉にページ数メタデータがあります（人間は表紙に頁数を書かないため削除を検討）: 「{m_pc.group(0)}」',
+                        ))
                 if s_idx == 1:
                     m_pe = COVER_PIPE_EYEBROW_RE.search(txt)
                     if m_pe:
@@ -655,9 +783,15 @@ def lint_pptx(
                     and slide_h * 0.05 <= top <= slide_h * 0.22
                     and width >= slide_w * 0.55
                 )
-                if not SOURCE_RE.match(txt):
+                nav = is_tree and (
+                    sh.name == 'toc-jump'
+                    or ' → ' in txt
+                    or txt.endswith('分類と現在地')
+                    or re.match(r'^案内 \d+/\d+|^事実 [0-9]+  (?:未検証|要確認|疑問)|^収録範囲|^p\.\d+', txt)
+                )
+                if not nav and not SOURCE_RE.match(txt):
                     heading = sh == title or (top is not None and top <= slide_h * 0.22)
-                    reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, txt, heading))
+                    reading_blocks.append(ReadingBlock(s_idx, top if top is not None else slide_h, left or 0, txt, heading or (deck_type != 'general' and not is_tree)))
                 if check_actions:
                     if is_lead:
                         lead_warnings.extend(action_warnings(action_text(sh.text_frame), actor, 'リード文・見出し', s_idx))
@@ -693,8 +827,8 @@ def lint_pptx(
                                 'WARN', 'L1-02', s_idx,
                                 f'見出しに不自然な個数表記があります（自然な日本語見出しへ）: 「{ptxt}」',
                             ))
-                    # L1-01: overly long single bullet/paragraph
-                    if len(ptxt) > max_bullet_chars:
+                    # L1-01: overly long single bullet/paragraph (exempt auto-generated tree TOC chrome)
+                    if not is_tree and len(ptxt) > max_bullet_chars:
                         issues.append(Issue(
                             'WARN', 'L1-01', s_idx,
                             f'1段落/箇条書きが長すぎます（{len(ptxt)}字 > {max_bullet_chars}字）: 「{ptxt[:35]}…」',
@@ -724,7 +858,13 @@ def lint_pptx(
                     # Only track non-background, reasonably sized textboxes for overlap
                     if width < slide_w * 0.92 and height < slide_h * 0.85 and len(txt) >= 2:
                         text_boxes.append((left, top, width, height, txt))
-                        left_edges.append(left)
+                        # Value labels follow the data point. Right/center aligned
+                        # labels do not share a left margin with body text.
+                        if deck_type == 'general' or (
+                            sh.text_frame.paragraphs[0].alignment in (None, PP_ALIGN.LEFT)
+                            and not re.fullmatch(r'[+−△▲–—.,%0-9-]+', txt)
+                        ):
+                            left_edges.append(left)
 
             # Table checks (L1-04, L1-02, L1-09)
             if getattr(sh, 'has_table', False):
@@ -789,9 +929,9 @@ def lint_pptx(
         issues.extend(lead_warnings)
         issues.extend(body_warnings)
 
-        # L1-01: Total slide character density
+        # L1-01: Total slide character density (exempt auto-generated 3-column tree TOC slides)
         total_chars = sum(len(re.sub(r'\s+', '', t)) for t in slide_texts)
-        if total_chars > max_chars:
+        if not is_tree and total_chars > max_chars:
             issues.append(Issue(
                 'WARN', 'L1-01', s_idx,
                 f'スライド文字数が過密です（{total_chars}字 > {max_chars}字）。1メッセージ1スライドへ分割を検討',
@@ -882,7 +1022,22 @@ def lint_pptx(
                         f'社外資料で相手先名「{name}」に敬称（様）が抜けています（{len(bare)}箇所）',
                     ))
 
-    issues.extend(reference_warnings(reading_blocks, len(prs.slides)))
+    has_cover_slide = (
+        len(prs.slides) >= 2
+        and deck_type in ('understanding', 'explanation')
+        and any(
+            '基準日' in shape_text(sh)
+            for sh in prs.slides[0].shapes
+        )
+    )
+    issues.extend(
+        reference_warnings(
+            reading_blocks,
+            len(prs.slides),
+            check_undefined_acronyms=(deck_type in ('understanding', 'explanation')),
+            cover_slide=has_cover_slide,
+        )
+    )
 
     # L1-10 deck-wide check if left-accent bar pattern is repeated across 3+ slides
     if len(deck_left_bar_slides) >= 3 and not any(i.rule == 'L1-10' for i in issues):
@@ -891,6 +1046,181 @@ def lint_pptx(
             f'左太アクセントバー（CSS border-left 風）枠がデッキ全体で {len(deck_left_bar_slides)} スライドに反復使用されています（p.{", p.".join(str(x) for x in deck_left_bar_slides[:5])}）。水平線や構造化テーブルへの見直しを検討',
         ))
 
+    return issues
+
+
+PROSE_NUM_RE = re.compile(r'([-+−△▲]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(百万円|億円|万円|千円|%|％|万通|万件)')
+
+
+def _unit_conversions(val: 'Decimal', unit: str) -> list[tuple['Decimal', str]]:
+    from decimal import Decimal
+
+    u = '%' if unit == '％' else unit
+    out = [(abs(val), u)]
+    if u == '百万円':
+        out.extend([(abs(val) / Decimal(100), '億円'), (abs(val) * Decimal(1000), '千円'), (abs(val) * Decimal(100), '万円')])
+    elif u == '億円':
+        out.extend([(abs(val) * Decimal(100), '百万円'), (abs(val) * Decimal(10000), '万円')])
+    elif u == '千円':
+        out.extend([(abs(val) / Decimal(1000), '百万円'), (abs(val) / Decimal(100000), '億円')])
+    elif u == '万円':
+        out.extend([(abs(val) / Decimal(100), '百万円'), (abs(val) / Decimal(10000), '億円')])
+    return out
+
+
+def prose_number_issues(
+    pages: list[dict],
+    facts_by_id: dict[str, dict],
+    questions_by_id: dict[str, dict] | None = None,
+    claims_by_id: dict[str, dict] | None = None,
+) -> list[Issue]:
+    """L1-15: Flag numeric figures in body prose absent from linked facts (within rounding tolerance)."""
+    from decimal import Decimal, InvalidOperation
+
+    issues: list[Issue] = []
+    questions_by_id = questions_by_id or {}
+    claims_by_id = claims_by_id or {}
+
+    for p in pages:
+        if p.get('role') in ('目次', '表紙'):
+            continue
+        fids: set[str] = set(p.get('fact_ids', []))
+        fids.update(p.get('visual', {}).get('series', []))
+        for qid in p.get('question_ids', []):
+            q = questions_by_id.get(qid)
+            if q:
+                for grp in ('refs', 'context', 'counter_refs'):
+                    fids.update(q.get(grp, []))
+        for cid in p.get('claim_ids', []):
+            c = claims_by_id.get(cid)
+            if c:
+                fids.update(c.get('fact_ids', []))
+        # Include transitive supersedes (both directions) & calculation inputs
+        superseded_by: dict[str, list[str]] = {}
+        for k_id, f_obj in facts_by_id.items():
+            old_id = f_obj.get('supersedes')
+            if old_id:
+                superseded_by.setdefault(old_id, []).append(k_id)
+        stack = list(fids)
+        while stack:
+            fid = stack.pop()
+            fact = facts_by_id.get(fid)
+            if not fact:
+                continue
+            deps = list(fact.get('calculation', {}).get('inputs', []))
+            if fact.get('supersedes'):
+                deps.append(fact['supersedes'])
+            deps.extend(superseded_by.get(fid, []))
+            for dep in deps:
+                if dep not in fids:
+                    fids.add(dep)
+                    stack.append(dep)
+
+        linked_facts = [facts_by_id[fid] for fid in fids if fid in facts_by_id]
+        if not linked_facts:
+            continue
+
+        by_unit: dict[str, list[Decimal]] = {}
+        allowed: dict[str, list[Decimal]] = {}
+        for f in linked_facts:
+            if 'number' in f:
+                try:
+                    v = Decimal(str(f['number']))
+                except InvalidOperation:
+                    v = None
+                if v is not None:
+                    u = '%' if f.get('unit') == '％' else f.get('unit', '')
+                    by_unit.setdefault(u, []).append(v)
+                    for cv, cu in _unit_conversions(v, u):
+                        allowed.setdefault(cu, []).append(cv)
+            val_txt = f.get('value', '')
+            if isinstance(val_txt, str) and val_txt:
+                for m_val in PROSE_NUM_RE.finditer(val_txt):
+                    raw_n, raw_u = m_val.group(1), m_val.group(2)
+                    cleaned_n = raw_n.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+                    try:
+                        vv = Decimal(cleaned_n)
+                    except InvalidOperation:
+                        continue
+                    nu = '%' if raw_u == '％' else raw_u
+                    for cv, cu in _unit_conversions(vv, nu):
+                        allowed.setdefault(cu, []).append(cv)
+        if not allowed:
+            continue
+
+        # Allow simple same-unit diffs, sums, totals, and ratios/growth rates
+        for u, vals in by_unit.items():
+            if len(vals) >= 2:
+                tot = sum(vals)
+                for cv, cu in _unit_conversions(tot, u):
+                    allowed.setdefault(cu, []).append(cv)
+                for i in range(len(vals)):
+                    for j in range(len(vals)):
+                        if i == j:
+                            continue
+                        diff = abs(vals[j] - vals[i])
+                        for cv, cu in _unit_conversions(diff, u):
+                            allowed.setdefault(cu, []).append(cv)
+                        pair_sum = abs(vals[i] + vals[j])
+                        for cv, cu in _unit_conversions(pair_sum, u):
+                            allowed.setdefault(cu, []).append(cv)
+                        if vals[i] != 0:
+                            allowed.setdefault('%', []).append(abs(vals[j] * Decimal(100) / vals[i]))
+                            allowed.setdefault('%', []).append(abs((vals[j] - vals[i]) * Decimal(100) / vals[i]))
+
+        texts = [p.get('message', ''), *p.get('bullets', [])]
+        reported_on_page: set[str] = set()
+        for txt in texts:
+            for m in PROSE_NUM_RE.finditer(txt or ''):
+                raw_num, raw_unit = m.group(1), m.group(2)
+                norm_unit = '%' if raw_unit == '％' else raw_unit
+                if norm_unit not in allowed:
+                    continue
+                cleaned = raw_num.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+                try:
+                    pv = abs(Decimal(cleaned))
+                except InvalidOperation:
+                    continue
+                dec_places = len(cleaned.split('.')[1]) if '.' in cleaned else 0
+                tol = Decimal('0.55') * (Decimal(10) ** (-dec_places))
+                if not any(abs(pv - cand) <= tol for cand in allowed[norm_unit]):
+                    token = f'{raw_num}{raw_unit}'
+                    if token not in reported_on_page:
+                        reported_on_page.add(token)
+                        issues.append(
+                            Issue(
+                                'WARN',
+                                'L1-15',
+                                p['page'],
+                                f'本文の数値「{token}」が紐づく事実IDの数値と一致しません（計算・丸め・引用元を確認してください）',
+                            )
+                        )
+    return issues
+
+
+def headline_chart_issues(pages: list[dict], facts_by_id: dict[str, dict]) -> list[Issue]:
+    """L1-16: Warn when a slide headline focuses on profit/profit-growth while chart series only plot revenue."""
+    issues: list[Issue] = []
+    for p in pages:
+        v = p.get('visual') or {}
+        if v.get('type') not in ('棒', '折れ線', '構成比', '増減', '表', '複合'):
+            continue
+        series = v.get('series') or []
+        if not series:
+            continue
+        headline = f"{p.get('title', '')} {p.get('message', '')}"
+        if not re.search(r'利益|増益|減益|採算|赤字|黒字', headline):
+            continue
+        s_facts = [facts_by_id[k] for k in series if k in facts_by_id]
+        if s_facts and all('売上' in f.get('metric', '') and '利益' not in f.get('metric', '') for f in s_facts):
+            issues.append(
+                Issue(
+                    'WARN',
+                    'L1-16',
+                    p['page'],
+                    '見出しが利益・増益を主張していますが、図表の系列が売上高のみです（利益・増減系列の追加または見出しの見直しを検討）',
+                )
+            )
     return issues
 
 
@@ -908,6 +1238,61 @@ def parse_pdffonts_output(stdout: str) -> list[str]:
         norm = re.sub(r'^[A-Z]{6}\+', '', raw_name)
         fonts.append(norm)
     return fonts
+
+
+def check_pdf_layout(pdf_path: str) -> list[Issue]:
+    """L1-17: Check rendered PDF text lines via PyMuPDF for same-line overlap or right-edge clipping."""
+    issues: list[Issue] = []
+    if not os.path.exists(pdf_path):
+        return issues
+    try:
+        import fitz
+    except ImportError:
+        return issues
+    try:
+        doc = fitz.open(pdf_path)
+    except Exception:
+        return issues
+    with doc:
+        for pno, pg in enumerate(doc, start=1):
+            pw = pg.rect.width
+            lines: list[tuple[float, float, float, float, str]] = []
+            for blk in pg.get_text('dict').get('blocks', []):
+                if blk.get('type') != 0:
+                    continue
+                for ln in blk.get('lines', []):
+                    txt = ''.join(s.get('text', '') for s in ln.get('spans', [])).strip()
+                    if not txt:
+                        continue
+                    x0, y0, x1, y1 = ln['bbox']
+                    lines.append((x0, y0, x1, y1, txt))
+                    if x1 > pw - 2.0:
+                        issues.append(Issue(
+                            'FAIL', 'L1-17', pno,
+                            f'PDF描画テキストが右端をはみ出しています（x1={x1:.1f}pt / {pw:.1f}pt）: 「{txt[:35]}」',
+                        ))
+            reported: set[tuple[int, int]] = set()
+            for i in range(len(lines)):
+                ax0, ay0, ax1, ay1, at = lines[i]
+                ah = ay1 - ay0
+                if ah <= 0:
+                    continue
+                for j in range(i + 1, len(lines)):
+                    bx0, by0, bx1, by1, bt = lines[j]
+                    bh = by1 - by0
+                    if bh <= 0:
+                        continue
+                    y_ov = min(ay1, by1) - max(ay0, by0)
+                    if y_ov / min(ah, bh) < 0.45:
+                        continue
+                    x_ov = min(ax1, bx1) - max(ax0, bx0)
+                    if x_ov >= 4.0 and (i, j) not in reported:
+                        reported.add((i, j))
+                        issues.append(Issue(
+                            'FAIL', 'L1-17', pno,
+                            f'PDF描画テキスト同士が同一行で重なっています（重なり {x_ov:.1f}pt）: 「{at[:24]}」×「{bt[:24]}」',
+                        ))
+    return issues
 
 
 def check_pdf_fonts(pdf_path: str, allowed_fonts: list[str]) -> list[Issue]:
@@ -1247,6 +1632,10 @@ def run_selftest() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description='Layer-1 mechanical linter for PPTX decks.')
     ap.add_argument('pptx', nargs='?', help='Path to .pptx file')
+    ap.add_argument('--deck-type', choices=['general','understanding','explanation'], default='general')
+    ap.add_argument('--input', help='Input YAML with approved_pages')
+    ap.add_argument('--output', help='Output YAML for the rendered deck')
+    ap.add_argument('--assets', help='Directory with catalog.yaml and source PDFs')
     ap.add_argument('--audience', choices=['internal', 'external'], default='internal')
     ap.add_argument('--external-names', default='', help='Comma-separated counterparty names to check honorifics')
     ap.add_argument('--approved-copy', help='JSON list of approved page, title and lead values')
@@ -1269,12 +1658,43 @@ def main() -> int:
     issues = lint_pptx(
         args.pptx,
         audience=args.audience,
+        deck_type=args.deck_type,
         external_names=names,
         actors=args.actors.split(','),
         max_chars=args.max_chars,
         max_bullet_chars=args.max_bullet_chars,
         max_accent_colors=args.max_colors,
     )
+    prs = Presentation(args.pptx)
+    stamp = prs.core_properties.comments or ''
+    if stamp.startswith('deck-v1:') or args.input or args.output:
+        from contract import digest, fingerprint
+        from pathlib import Path
+        import validate as _val_mod
+        if not stamp.endswith(':' + fingerprint(prs)):
+            issues.append(Issue('FAIL', 'L1-14', 0, '生成後に本文・図表・位置が変更されました'))
+        if args.input or args.output:
+            if not (args.input and args.output):
+                ap.error('--input と --output を一緒に指定してください')
+            try:
+                prev_quiet = getattr(_val_mod, '_QUIET_LINT', False)
+                _val_mod._QUIET_LINT = True
+                try:
+                    inp_doc, doc = _val_mod.load_pair(Path(args.input), Path(args.output), True, Path(args.assets) if args.assets else None)
+                finally:
+                    _val_mod._QUIET_LINT = prev_quiet
+                if not stamp.startswith('deck-v1:' + digest(doc['data']['pages']) + ':'):
+                    raise ValueError('承認時の原稿とPPTXが一致しません')
+                ev = inp_doc.get('data', {}).get('evidence') or doc.get('data', {}).get('evidence') or {}
+                if ev:
+                    f_map = {f['id']: f for f in ev.get('facts', [])}
+                    q_map = {q['id']: q for q in ev.get('questions', [])}
+                    st = inp_doc.get('data', {}).get('story') or doc.get('data', {}).get('story') or {}
+                    c_map = {c['id']: c for c in st.get('claims', [])}
+                    issues.extend(prose_number_issues(doc['data']['pages'], f_map, q_map, c_map))
+                    issues.extend(headline_chart_issues(doc['data']['pages'], f_map))
+            except (ValueError, KeyError, OSError) as exc:
+                issues.append(Issue('FAIL', 'L1-14', 0, str(exc)))
     if args.approved_copy is not None:
         try:
             with open(args.approved_copy, encoding='utf-8') as source:
@@ -1285,6 +1705,7 @@ def main() -> int:
     if args.pdf:
         allowed = [x.strip() for x in args.allowed_fonts.split(',') if x.strip()]
         issues.extend(check_pdf_fonts(args.pdf, allowed))
+        issues.extend(check_pdf_layout(args.pdf))
 
     fails = sum(1 for i in issues if i.severity == 'FAIL')
     warns = sum(1 for i in issues if i.severity == 'WARN')

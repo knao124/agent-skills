@@ -1,0 +1,25 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_V2_1
+data:
+  subject: 架空分散キュー基盤 HarborMQ
+  purpose: サブシステム別の処理性能、障害復旧時間、未確認制約を事実ベースで整理する。
+  as_of: '2026-03-31'
+  scope: 2025年上期と2026年上期の運用・負荷試験実績
+  mode: 実査
+  web: true
+  domain_pack: general
+  overlays: []
+  design_ref: design_output.yaml
+  materials:
+    - title: HarborMQ 運用実績報告書
+      revision: 第1版
+      access: 社内
+      text: p.4 処理件数は2025年上期100万件、2026年上期150万件。p.7 通常系切替時間は18秒。試験環境は6台構成。
+    - title: HarborMQ 運用実績報告書
+      revision: 第2版
+      access: 社内
+      text: p.7 通常系切替時間を12秒へ訂正。p.9 高負荷時の切替時間は45秒と記録。

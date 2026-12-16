@@ -1,0 +1,227 @@
+schema_version: '1.0'
+kind: understanding.output
+example: true
+id: WarehouseOutline
+revision: r1
+access: 限定
+input_id: WarehouseInput
+input_revision: r1
+state: 完了
+files: []
+checks:
+- item: 出荷数と増減率
+  result: 合格
+  detail: 依頼文にある2023年の100箱と2024年の120箱から増加率を再計算した。年報の原本は未入手。
+- item: 掲載範囲と目次
+  result: 合格
+  detail: 2つの問いと4件の記録を本文2ページに割り当てた。目次のリンク先と見出しは一致している。
+- item: 販売数の根拠
+  result: 合格
+  detail: 営業担当の話は未検証とし、販売数の増減を確かめる目的と必要な資料を疑問のページに残した。
+remaining:
+- 両年の販売実績がないため、販売数が2割増えたかは不明。
+data:
+  pages:
+  - page: 1
+    title: A倉庫の出荷数と販売数
+    message: 依頼文の数値から出荷数は2割増と計算できるが、販売数も2割増えたかは分からない。
+    bullets:
+    - 出荷数の前年比は依頼文の記載から確認済み。
+    - 販売数の前年比は未確認。
+    visual:
+      type: ツリー
+      reason: 出荷と販売のどちらを確認できたかを示し、各ページに案内する。
+    caveats: []
+    role: 目次
+    branch_id: B1
+    links:
+    - label: 出荷数の前年比
+      page: 2
+    - label: 販売数の前年比
+      page: 3
+  - page: 2
+    title: 出荷数の前年比
+    message: 依頼文によると、A倉庫の出荷数は2023年の100箱から2024年の120箱へと2割増えた。
+    bullets:
+    - 依頼者が挙げた出典は「2024年通期出荷年報」改訂版の3ページ。
+    - 増加率は（120箱－100箱）÷100箱＝20％。
+    visual:
+      type: 棒
+      reason: 両年の出荷数を同じ単位で比較できる。
+      series:
+      - F1
+      - F2
+      omit_reason: 年報の原本を受け取っていないため、紙面の画像は載せない。
+    caveats:
+    - 出荷数だけでは販売数の増減は分からない。
+    role: 事実
+    branch_id: B1
+    question_ids:
+    - Q1
+    fact_ids:
+    - F1
+    - F2
+    - F3
+    badge: 事実
+    position: 1/2
+  - page: 3
+    title: 販売数の前年比
+    message: A倉庫に対応する2024年の販売数は、営業担当の説明どおり前年より2割増えたのか。
+    bullets:
+    - 販売数の増加が在庫を増やす根拠になるかを確かめたい。
+    - 依頼文には年報の出荷数と営業担当の話がある。両年の販売実績は示されていない。
+    - 対象商品と集計方法をそろえた2023年と2024年の通期販売実績が必要。
+    visual:
+      type: 文章
+      reason: 両年の販売数が不明なため、確認の目的と必要な資料を記す。
+      omit_reason: 営業担当の発言の原記録は受け取っていない。
+    caveats:
+    - 営業担当がどの商品の販売数を指したかも未確認。
+    role: 疑問
+    branch_id: B1
+    question_ids:
+    - Q2
+    fact_ids:
+    - F4
+    badge: 未検証
+    position: 2/2
+  gaps:
+  - question_id: Q2
+    question: A倉庫に対応する2024年の販売数は、営業担当の説明どおり前年より2割増えたのか。
+    period: 2023年通期と2024年通期
+    purpose: 販売数の増加が在庫を増やす根拠になるかを確かめたい。
+    checked: 依頼文には年報の出荷数と営業担当の話がある。両年の販売実績は示されていない。
+    request: A倉庫に対応する商品の2023年と2024年の通期販売実績。対象商品、単位、返品の扱いを両年でそろえたもの。
+  evidence:
+    id: WarehouseEvidence
+    revision: r1
+    as_of: '2026-12-15'
+    scope: 依頼文にあるA倉庫の出荷数と営業担当が説明した販売数の増減
+    sources:
+    - id: S1
+      title: 2024年通期出荷年報に関する依頼者の説明
+      revision: 改訂版
+      locator: 依頼文の第1文。依頼者が参照したのは年報p.3。
+      access: 限定
+      quote: 2024年通期出荷年報の改訂版p.3には、A倉庫の出荷は2023年100箱、2024年120箱と書いてある。
+    - id: S2
+      title: 営業担当の説明と依頼者の問い
+      revision: r1
+      locator: 依頼文の第2文
+      access: 限定
+      quote: 営業担当は販売数も2割増と言っているが実際はどうか。
+    branches:
+    - id: B1
+      tree: 在庫の検討
+      parent_id: null
+      label: A倉庫の出荷数と販売数
+      axis: 出荷と販売
+      grain: 通期の数量と前年比
+      stop_when: 両指標の前年比を確認するか、確認できない指標と不足資料を特定できた時点。
+      granularity_level: 倉庫別年間実績
+    facts:
+    - id: F1
+      status: 事実
+      subject: A倉庫
+      metric: 出荷数
+      period: 2023年通期
+      definition: 依頼者が年報の記載として示した出荷箱数
+      value: 100箱
+      number: 100
+      unit: 箱
+      access: 限定
+      source_ids:
+      - S1
+      verification: 依頼文で倉庫名、年、箱数を確認した。
+      notes:
+      - 年報原本との照合はしていない。
+    - id: F2
+      status: 事実
+      subject: A倉庫
+      metric: 出荷数
+      period: 2024年通期
+      definition: 依頼者が年報の記載として示した出荷箱数
+      value: 120箱
+      number: 120
+      unit: 箱
+      access: 限定
+      source_ids:
+      - S1
+      verification: 依頼文で倉庫名、年、箱数を確認した。
+      notes:
+      - 年報原本との照合はしていない。
+    - id: F3
+      status: 事実
+      subject: A倉庫
+      metric: 出荷数の前年比
+      period: 2023年通期と2024年通期
+      definition: 依頼文の箱数から算出した2023年に対する2024年の増減率
+      value: 20％増
+      number: 20
+      unit: '%'
+      access: 限定
+      source_ids: []
+      verification: 両年の出荷数の差20箱を前年の100箱で割って再計算した。
+      calculation:
+        operation: 増減率
+        inputs:
+        - F1
+        - F2
+        formula: (120 - 100) / 100 × 100
+      notes:
+      - 販売数の増減率は別途確認が必要。
+    - id: F4
+      status: 未検証
+      subject: 営業担当が言及した商品
+      metric: 販売数の前年比
+      period: 2023年通期と2024年通期の比較かは未確認
+      definition: 依頼者が伝えた営業担当の説明
+      value: 2割増
+      access: 限定
+      source_ids:
+      - S2
+      notes:
+      - 営業担当が指した集計範囲は未確認。
+      missing: 対象商品と期間が分かる両年の販売実績
+    questions:
+    - id: Q1
+      branch_id: B1
+      label: 出荷数の前年比
+      question: 依頼文の数値によれば、A倉庫の出荷数はどれだけ増えたか。
+      period: 2023年通期と2024年通期
+      purpose: 2割増を計算できる指標を特定する。
+      coverage: 確認済
+      checked: 年報改訂版p.3の出荷数に関する依頼者の説明。
+      answer: 100箱から120箱へと2割増えた。
+      refs:
+      - F1
+      - F2
+      - F3
+      context: []
+      counter_refs: []
+      caveats:
+      - 年報原本との照合はしていない。
+      granularity_level: 倉庫別年間実績
+    - id: Q2
+      branch_id: B1
+      label: 販売数の前年比
+      question: A倉庫に対応する2024年の販売数は、営業担当の説明どおり前年より2割増えたのか。
+      period: 2023年通期と2024年通期
+      purpose: 販売数の増加が在庫を増やす根拠になるかを確かめたい。
+      coverage: 未確認
+      checked: 依頼文には年報の出荷数と営業担当の話がある。両年の販売実績は示されていない。
+      request: A倉庫に対応する商品の2023年と2024年の通期販売実績。対象商品、単位、返品の扱いを両年でそろえたもの。
+      refs: []
+      context:
+      - F3
+      - F4
+      counter_refs: []
+      caveats:
+      - 出荷数の前年比は販売実績の裏付けにならない。
+      granularity_level: 倉庫別年間実績
+    reading_order:
+    - Q1
+    - Q2
+    highlights:
+    - 依頼文の数値から出荷数は2割増と計算できるが、販売数も2割増えたかは分からない。
+    analysis: 一般
