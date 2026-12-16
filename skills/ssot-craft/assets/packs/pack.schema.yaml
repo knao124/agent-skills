@@ -1,0 +1,405 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Declarative Domain Pack & Overlay Schema v2.0
+oneOf:
+- $ref: '#/$defs/DomainPack'
+- $ref: '#/$defs/DomainOverlay'
+$defs:
+  SplitType:
+    type: string
+    enum:
+    - aspect_parallel
+    - formula
+    - partition
+    - process_stage
+    - entity_instance
+  BoundaryRule:
+    type: object
+    additionalProperties: false
+    required:
+    - unit
+    - split_example
+    - keep_example
+    properties:
+      unit:
+        type: string
+        pattern: \S
+      split_example:
+        type: string
+        pattern: \S
+      keep_example:
+        type: string
+        pattern: \S
+  QuestionTemplate:
+    type: object
+    additionalProperties: false
+    required:
+    - id_suffix
+    - label
+    - question
+    - purpose
+    - request
+    properties:
+      id_suffix:
+        type: string
+        pattern: ^[a-z0-9_]+$
+      label:
+        type: string
+        pattern: \S
+      question:
+        type: string
+        pattern: \S
+      purpose:
+        type: string
+        pattern: \S
+      request:
+        type: string
+        pattern: \S
+      requirements:
+        type: object
+        additionalProperties: false
+        properties:
+          fixed:
+            type: array
+            items:
+              type: string
+              pattern: \S
+          parts:
+            type: array
+            items:
+              type: string
+              pattern: \S
+  Slot:
+    type: object
+    additionalProperties: false
+    required:
+    - slot_id
+    - tree
+    - label
+    - stop_when
+    properties:
+      slot_id:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      tree:
+        type: string
+        pattern: \S
+      parent_slot:
+        anyOf:
+        - type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        - type: 'null'
+      label:
+        type: string
+        pattern: \S
+      is_container:
+        type: boolean
+      split_type:
+        $ref: '#/$defs/SplitType'
+      split_axis:
+        type: string
+        pattern: \S
+      boundary_rule:
+        $ref: '#/$defs/BoundaryRule'
+      stop_when:
+        type: string
+        pattern: \S
+      questions:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/QuestionTemplate'
+    dependentRequired:
+      split_type:
+      - split_axis
+      split_axis:
+      - split_type
+  EntitySlot:
+    type: object
+    additionalProperties: false
+    required:
+    - slot_id
+    - label
+    - stop_when
+    - questions
+    properties:
+      slot_id:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      parent_slot:
+        anyOf:
+        - type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        - type: 'null'
+      label:
+        type: string
+        pattern: \S
+      split_type:
+        $ref: '#/$defs/SplitType'
+      split_axis:
+        type: string
+        pattern: \S
+      boundary_rule:
+        $ref: '#/$defs/BoundaryRule'
+      stop_when:
+        type: string
+        pattern: \S
+      questions:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/QuestionTemplate'
+    dependentRequired:
+      split_type:
+      - split_axis
+      split_axis:
+      - split_type
+  TreeDef:
+    type: object
+    additionalProperties: false
+    required:
+    - name
+    - role
+    - split_type
+    - split_axis
+    properties:
+      name:
+        type: string
+        pattern: \S
+      role:
+        type: string
+        enum:
+        - orientation_and_whole
+        - entity_decomposition
+        - exceptions_and_events
+      split_type:
+        $ref: '#/$defs/SplitType'
+      split_axis:
+        type: string
+        pattern: \S
+  DomainPack:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - id
+    - title
+    - version
+    - legacy_analysis
+    - strict_trees
+    - trees
+    - tier_floors
+    - mandatory_backbone_slots
+    - slots
+    properties:
+      kind:
+        const: domain_pack
+      id:
+        type: string
+        pattern: ^[a-z][a-z0-9_-]{0,63}$
+      title:
+        type: string
+        pattern: \S
+      version:
+        type: string
+        pattern: \S
+      legacy_analysis:
+        type: string
+        enum:
+        - 一般
+        - 企業分析
+      strict_trees:
+        type: boolean
+      trees:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/TreeDef'
+      tier_floors:
+        type: object
+        additionalProperties: false
+        required:
+        - core
+        - supporting
+        - minor
+        properties:
+          core:
+            type: integer
+            minimum: 1
+          supporting:
+            type: integer
+            minimum: 1
+          minor:
+            type: integer
+            minimum: 1
+      mandatory_backbone_slots:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        uniqueItems: true
+      slots:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/Slot'
+      entity_templates:
+        type: object
+        additionalProperties: false
+        properties:
+          core:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/$defs/EntitySlot'
+          supporting:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/$defs/EntitySlot'
+          minor:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/$defs/EntitySlot'
+      event_perspectives:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+      transaction_perspectives:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+  OverlayOperation:
+    type: object
+    additionalProperties: false
+    required:
+    - op
+    properties:
+      op:
+        type: string
+        enum:
+        - adds
+        - specializes
+        - replaces
+        - removes
+      target_slot:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      parent_slot:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      tree:
+        type: string
+        pattern: \S
+      slot_id:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      label:
+        type: string
+        pattern: \S
+      split_type:
+        $ref: '#/$defs/SplitType'
+      split_axis:
+        type: string
+        pattern: \S
+      boundary_rule:
+        $ref: '#/$defs/BoundaryRule'
+      stop_when:
+        type: string
+        pattern: \S
+      questions:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/QuestionTemplate'
+      disposition:
+        type: string
+        enum:
+        - deferred
+      reason:
+        type: string
+        pattern: \S
+    dependentRequired:
+      split_type:
+      - split_axis
+      split_axis:
+      - split_type
+    allOf:
+    - if:
+        properties:
+          op:
+            const: adds
+      then:
+        required:
+        - slot_id
+        - label
+        - stop_when
+        - questions
+        anyOf:
+        - required:
+          - parent_slot
+        - required:
+          - tree
+    - if:
+        properties:
+          op:
+            enum:
+            - specializes
+            - replaces
+      then:
+        required:
+        - target_slot
+        - slot_id
+        - label
+        - stop_when
+        - questions
+    - if:
+        properties:
+          op:
+            const: removes
+      then:
+        required:
+        - target_slot
+        - disposition
+        - reason
+  DomainOverlay:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - id
+    - title
+    - applies_to
+    - operations
+    properties:
+      kind:
+        const: domain_overlay
+      id:
+        type: string
+        pattern: ^[a-z][a-z0-9_/-]{0,63}$
+      title:
+        type: string
+        pattern: \S
+      applies_to:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,63}$
+        uniqueItems: true
+      revenue_formula:
+        type: string
+        pattern: \S
+      core_formula:
+        type: string
+        pattern: \S
+      operations:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/OverlayOperation'

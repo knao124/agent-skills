@@ -34,12 +34,25 @@ JST = timezone(timedelta(hours=9))
 
 SIGNAL_BYTES = [
     b"ssot-craft",
+    b"research-craft",
+    b"understanding-deck",
+    b"storyline-craft",
+    b"explanation-deck",
+    b"contract.py",
+    b"compose_design.py",
+    b"paginate.py",
+    b"reconcile.py",
+    b"viewer.py",
     b"facts.yaml",
     b"thesis.yaml",
     b"render_views.py",
     b"01_study_guide.md",
     b"02_pitch_outline.md",
     b"03_qa_drill.md",
+    b"outline.md",
+    b"domain_pack",
+    b"scope_decisions",
+    b"cross_links",
     b"owned_by_human",
     b"draft_by_ai",
     b"speaker_cue",
@@ -52,7 +65,10 @@ SIGNAL_BYTES = [
 ]
 
 USER_SSOT_RE = re.compile(
-    r"ssot-craft|facts\.yaml|thesis\.yaml|render_views\.py|01_study_guide|02_pitch_outline|03_qa_drill|"
+    r"ssot-craft|research-craft|understanding-deck|storyline-craft|explanation-deck|"
+    r"contract\.py|compose_design\.py|paginate\.py|validate\.py|reconcile\.py|viewer\.py|"
+    r"facts\.yaml|thesis\.yaml|render_views\.py|01_study_guide|02_pitch_outline|03_qa_drill|"
+    r"outline\.md|domain_pack|scope_decisions|cross_links|boundary_rule|design_ref|G[1-7]\b|"
     r"owned_by_human|draft_by_ai|calibrating|source of truth|SSOT|"
     r"口頭試問|暗記フック|第一原理|理解用.*説明用|理解するための資料|説明する(?:ため)?の資料|"
     r"正本.*View|自分の言葉.*(?:確定|語|落と|暗記)",
@@ -62,7 +78,8 @@ USER_SSOT_RE = re.compile(
 AUDIT_HINT_RE = re.compile(
     r"第一原理|計算式|2倍づけ|二倍づけ|配賦|二重計上|ダブルカウント|ノイズ|一次資料|裏付け|根拠|"
     r"具体的にどう|実態|未検証|DD確認|矛盾|混乱|ズレ|ずれ|検算|年換算|定常ベース|上限|"
-    r"どういうこと|合ってる|おかしい|本当か|データ.*ない",
+    r"どういうこと|合ってる|おかしい|本当か|データ.*ない|"
+    r"DESIGN_REF|BACKBONE|ENTITY_COV|EMPTY_BRANCH|ORPHAN_FACT|PLACEHOLDER|SCOPE_DECISION|READING_ORDER",
     re.I,
 )
 
@@ -115,6 +132,15 @@ SSOT_ARTIFACTS = (
     "01_study_guide.md",
     "02_pitch_outline.md",
     "03_qa_drill.md",
+    "contract.py",
+    "compose_design.py",
+    "paginate.py",
+    "validate.py",
+    "reconcile.py",
+    "viewer.py",
+    "outline.md",
+    "research.html",
+    "understanding/index.html",
 )
 
 
@@ -545,6 +571,10 @@ def run_selftest() -> int:
         assert is_retro_self_session([(s_utc, "$ssot-retro", [])]) is True
         assert is_retro_self_session([(s_utc, "/ssot-retro 2026-12-01", [])]) is True
         assert is_retro_self_session([(s_utc, "ssot-craftで壁打ちしよう", [])]) is False
+        assert has_signal_bytes(b"compose_design.py --pack corporate") is True
+        assert USER_SSOT_RE.search("understanding-deck の viewer.py と G7 を確認したい") is not None
+        assert classify_turn(1, "ENTITY_COV の下限がズレている", False) == "AUDIT"
+        assert "compose_design.py" in extract_ssot_artifacts("ran compose_design.py and reconcile.py")
 
     print("selftest ok (claude=2 turns [FB], codex=1 turn, antigravity=2 side-chat turns [AUDIT]+citation+img, self-filter ok)")
     return 0

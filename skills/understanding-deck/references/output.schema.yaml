@@ -1,5 +1,5 @@
 $schema: https://json-schema.org/draft/2020-12/schema
-title: understanding.output v1.0
+title: understanding.output v2.0
 type: object
 additionalProperties: false
 required:
@@ -17,7 +17,9 @@ required:
 - remaining
 properties:
   schema_version:
-    const: '1.0'
+    enum:
+    - '1.0'
+    - '2.0'
   kind:
     const: understanding.output
   example:
@@ -249,12 +251,17 @@ $defs:
     - visual
     - caveats
     - role
-    - branch_id
     properties:
       page:
         type: integer
         minimum: 1
       title:
+        type: string
+        pattern: \S
+      subtitle:
+        type: string
+        pattern: \S
+      as_of:
         type: string
         pattern: \S
       message:
@@ -279,6 +286,7 @@ $defs:
       role:
         type: string
         enum:
+        - 表紙
         - 目次
         - 事実
         - 未検証
@@ -313,7 +321,19 @@ $defs:
       position:
         type: string
         pattern: ^[1-9][0-9]*/[1-9][0-9]*$
+      tier_rollup:
+        type: boolean
     allOf:
+    - if:
+        not:
+          properties:
+            role:
+              const: 表紙
+          required:
+          - role
+      then:
+        required:
+        - branch_id
     - if:
         properties:
           role:
@@ -402,6 +422,9 @@ $defs:
         - 上期費用構成
         - 部門利益増減
       reason:
+        type: string
+        pattern: \S
+      title:
         type: string
         pattern: \S
       series:
@@ -510,6 +533,13 @@ $defs:
       page:
         type: integer
         minimum: 1
+      target_role:
+        type: string
+        enum:
+        - 目次
+        - 事実
+        - 未検証
+        - 疑問
   Gap:
     type: object
     additionalProperties: false
@@ -555,7 +585,11 @@ $defs:
     - questions
     - reading_order
     - highlights
-    - analysis
+    anyOf:
+    - required:
+      - analysis
+    - required:
+      - domain_pack
     properties:
       id:
         type: string
@@ -607,6 +641,259 @@ $defs:
         enum:
         - 一般
         - 企業分析
+      domain_pack:
+        type: string
+        pattern: ^(?:custom:)?[a-z][a-z0-9_-]{0,63}$
+      overlays:
+        type: array
+        minItems: 0
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      design_ref:
+        type: string
+        pattern: \S
+      orientation:
+        $ref: '#/$defs/Orientation'
+      scope_decisions:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/ScopeDecision'
+      cross_links:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/CrossLink'
+      tree_changes:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/TreeChange'
+  Orientation:
+    type: object
+    additionalProperties: false
+    required:
+    - summary
+    - boundary
+    - entities
+    properties:
+      summary:
+        type: string
+        pattern: \S
+      boundary:
+        type: string
+        pattern: \S
+      entities:
+        type: array
+        minItems: 0
+        items:
+          $ref: '#/$defs/Entity'
+  Entity:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - name
+    - kind
+    - tier
+    - tier_reason
+    properties:
+      id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      name:
+        type: string
+        pattern: \S
+      kind:
+        type: string
+        pattern: \S
+        description: segment, subsidiary, business, framework, module, player 等の対象種別
+      parent_entity_id:
+        anyOf:
+        - type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        - type: 'null'
+      segment:
+        type: string
+        pattern: \S
+      tier:
+        type: string
+        enum:
+        - core
+        - supporting
+        - minor
+      tier_reason:
+        type: string
+        pattern: \S
+      overlay:
+        type: string
+        pattern: \S
+  BoundaryRule:
+    type: object
+    additionalProperties: false
+    required:
+    - unit
+    - split_example
+    - keep_example
+    properties:
+      unit:
+        type: string
+        pattern: \S
+      split_example:
+        type: string
+        pattern: \S
+      keep_example:
+        type: string
+        pattern: \S
+  ScopeDecision:
+    type: object
+    additionalProperties: false
+    required:
+    - target_id
+    - target_kind
+    - disposition
+    - reason
+    properties:
+      target_id:
+        type: string
+        pattern: \S
+      target_kind:
+        type: string
+        enum:
+        - backbone_slot
+        - entity
+        - branch
+        - question
+        - gap
+      disposition:
+        type: string
+        enum:
+        - active
+        - subsumed
+        - deferred
+        - excluded
+        - pending_prereq
+        - merged
+      reason:
+        type: string
+        pattern: \S
+      subsumed_by:
+        type: string
+        pattern: \S
+      evidence_refs:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      prerequisite_question_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+    allOf:
+    - if:
+        properties:
+          disposition:
+            const: excluded
+        required:
+        - disposition
+      then:
+        required:
+        - evidence_refs
+    - if:
+        properties:
+          disposition:
+            const: pending_prereq
+        required:
+        - disposition
+      then:
+        required:
+        - prerequisite_question_id
+    - if:
+        properties:
+          disposition:
+            enum:
+            - subsumed
+            - merged
+        required:
+        - disposition
+      then:
+        required:
+        - subsumed_by
+  CrossLink:
+    type: object
+    additionalProperties: false
+    required:
+    - from_id
+    - to_id
+    - relation
+    - note
+    properties:
+      from_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      to_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      relation:
+        type: string
+        enum:
+        - impacts_financials
+        - funding_source
+        - shared_counterparty
+        - contradicts
+        - causal_link
+        - prerequisite
+        - see_also
+      note:
+        type: string
+        pattern: \S
+  TreeChange:
+    type: object
+    additionalProperties: false
+    required:
+    - action
+    - target_id
+    - reason
+    properties:
+      action:
+        type: string
+        enum:
+        - add_branch
+        - split_question
+        - merge_question
+        - refine_question
+        - reclassify_tier
+        - mark_out_of_scope
+      target_id:
+        type: string
+        pattern: \S
+      from_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      to_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+        uniqueItems: true
+      trigger_fact_ids:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      reason:
+        type: string
+        pattern: \S
   Source:
     type: object
     additionalProperties: false
@@ -660,10 +947,7 @@ $defs:
     - tree
     - parent_id
     - label
-    - axis
-    - grain
     - stop_when
-    - granularity_level
     properties:
       id:
         type: string
@@ -691,6 +975,39 @@ $defs:
       granularity_level:
         type: string
         pattern: \S
+      split_type:
+        type: string
+        enum:
+        - aspect_parallel
+        - formula
+        - partition
+        - process_stage
+        - entity_instance
+      split_axis:
+        type: string
+        pattern: \S
+      boundary_rule:
+        $ref: '#/$defs/BoundaryRule'
+      entity_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      slot_id:
+        type: string
+        pattern: \S
+      origin_layer:
+        type: string
+        enum:
+        - common
+        - domain
+        - overlay
+        - target_specific
+      is_container:
+        type: boolean
+    dependentRequired:
+      split_type:
+      - split_axis
+      split_axis:
+      - split_type
   Fact:
     type: object
     additionalProperties: false
@@ -765,6 +1082,12 @@ $defs:
       supersedes:
         type: string
         pattern: \S
+      unassigned_reason:
+        type: string
+        enum:
+        - context_only
+        - out_of_scope
+        - pending_tree_update
     dependentRequired:
       number:
       - unit
@@ -839,7 +1162,6 @@ $defs:
     - context
     - counter_refs
     - caveats
-    - granularity_level
     properties:
       id:
         type: string
@@ -910,6 +1232,37 @@ $defs:
       granularity_level:
         type: string
         pattern: \S
+      slot_id:
+        type: string
+        pattern: \S
+      entity_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+      evolved_from:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        uniqueItems: true
+      requirements:
+        type: object
+        additionalProperties: false
+        properties:
+          fixed:
+            type: array
+            minItems: 0
+            items:
+              type: string
+              pattern: \S
+            uniqueItems: true
+          parts:
+            type: array
+            minItems: 0
+            items:
+              type: string
+              pattern: \S
+            uniqueItems: true
     allOf:
     - if:
         properties:
@@ -986,6 +1339,12 @@ $defs:
         properties:
           counter_refs:
             minItems: 1
+        required:
+        - counter_refs
       then:
         required:
         - conflict
+        properties:
+          coverage:
+            not:
+              const: 確認済

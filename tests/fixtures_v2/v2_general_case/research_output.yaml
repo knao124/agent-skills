@@ -1,0 +1,426 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.output
+id: R_V2_1
+input_id: IN_V2_1
+input_revision: r1
+state: 完了
+data:
+  id: E_V2_1
+  revision: r1
+  as_of: '2026-03-31'
+  scope: 架空分散キュー基盤 HarborMQ の2025年上期〜2026年上期実績
+  domain_pack: general
+  overlays: []
+  design_ref: design_output.yaml
+  orientation:
+    summary: HarborMQ は取り込みゲートウェイ、永続化ブローカー、監視エクスポーターの3要素で構成される分散キュー基盤である。
+    boundary: 本調査は本番クラスタの性能・切替実績と設計仕様を対象とし、外部クライアント側の業務ロジックは対象外とする。
+    entities:
+      - id: ENT_CORE
+        name: 取り込みゲートウェイ
+        kind: module
+        parent_entity_id: null
+        tier: core
+        tier_reason: 全トラフィックを受け付け処理性能の上限を決める中核コンポーネント。
+      - id: ENT_SUPP
+        name: 永続化ブローカー群
+        kind: module
+        parent_entity_id: null
+        tier: supporting
+        tier_reason: 複製とディスク永続化を担う補助ストレージ層。
+      - id: ENT_MINOR
+        name: 監視エクスポーター
+        kind: module
+        parent_entity_id: null
+        tier: minor
+        tier_reason: 指標送信のみを行う周辺モジュール。
+      - id: ENT_DEF
+        name: 管理ポータル画面
+        kind: module
+        parent_entity_id: null
+        tier: minor
+        tier_reason: 運用管理用の設定画面であり、データ経路には関与しない。
+  scope_decisions:
+    - target_id: ENT_DEF
+      target_kind: entity
+      disposition: deferred
+      reason: データ経路外のため初期実査では後回しとする。
+    - target_id: B_LEGACY_EXCL
+      target_kind: branch
+      disposition: excluded
+      reason: 現行構成では実績処理件数が全量新経路に統合済みであるため対象外とした。
+      evidence_refs:
+        - F1
+    - target_id: Q_FUTURE
+      target_kind: question
+      disposition: pending_prereq
+      reason: ピーク遅延の計測確定後に帯域増設の試算を行う。
+      prerequisite_question_id: Q4
+  cross_links:
+    - from_id: B_COMP_CORE_PERF
+      to_id: Q_DYN_FAIL
+      relation: causal_link
+      note: 高負荷時の処理件数増加が主系切替時間の遅延に影響する。
+  tree_changes:
+    - action: refine_question
+      target_id: Q1
+      reason: 初期設計の全体構成の問いを2025〜2026年上期の実測対象に限定した。
+  sources:
+    - id: S1
+      title: HarborMQ 運用実績報告書
+      revision: 第1版
+      locator: p.4
+      access: 社内
+      quote: 処理件数は2025年上期100万件、2026年上期150万件。通常系切替時間は18秒。試験環境は6台構成。
+    - id: S2
+      title: HarborMQ 運用実績報告書
+      revision: 第2版
+      locator: p.7
+      access: 社内
+      quote: 通常系切替時間を12秒へ訂正。高負荷時の切替時間は45秒と記録。
+  branches:
+    - id: B_OV
+      tree: 対象全体像
+      parent_id: null
+      label: 基盤全体構成と境界
+      slot_id: G0_SCOPE_MAP
+      origin_layer: common
+      stop_when: 構成コンポーネントと調査対象境界を確定できた時点。
+    - id: B_COMP_ROOT
+      tree: 構成要素・構造
+      parent_id: null
+      label: サブシステム別の役割と実績
+      slot_id: G1_COMPONENTS
+      origin_layer: common
+      is_container: true
+      split_type: entity_instance
+      split_axis: 構成サブシステム単位の分解
+      stop_when: 全対象サブシステムが各Tierの下限以上に分解された時点。
+    - id: B_COMP_CORE
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_CORE
+      label: 取り込みゲートウェイ
+      origin_layer: target_specific
+      is_container: true
+      split_type: aspect_parallel
+      split_axis: 機能仕様と性能実績の分離
+      boundary_rule:
+        unit: コンポーネント別の仕様および半期実績
+        split_example: 入力受付の仕様確認とピーク処理性能の定量計測を別枝で扱う
+        keep_example: 同一ゲートウェイ内の設定値差分は別枝に分けず同一枝で扱う
+      stop_when: ゲートウェイの仕様と処理件数・レイテンシ実績が揃った時点。
+    - id: B_COMP_CORE_SPEC
+      tree: 構成要素・構造
+      parent_id: B_COMP_CORE
+      entity_id: ENT_CORE
+      label: 受付仕様と処理件数
+      origin_layer: target_specific
+      stop_when: 受付処理件数の推移とプロトコル制約を確認できた時点。
+    - id: B_COMP_CORE_PERF
+      tree: 構成要素・構造
+      parent_id: B_COMP_CORE
+      entity_id: ENT_CORE
+      label: ピーク遅延と帯域上限
+      origin_layer: target_specific
+      stop_when: 99パーセンタイル遅延と帯域上限の実測値を確認できた時点。
+    - id: B_COMP_SUPP
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_SUPP
+      label: 永続化ブローカー群
+      origin_layer: target_specific
+      stop_when: 複製方式とディスク書込遅延の確認または必要資料特定が済んだ時点。
+    - id: B_COMP_MINOR
+      tree: 構成要素・構造
+      parent_id: B_COMP_ROOT
+      entity_id: ENT_MINOR
+      label: 監視エクスポーター
+      origin_layer: target_specific
+      stop_when: 監視項目の送信間隔と負荷影響を特定できた時点。
+    - id: B_DYN_ROOT
+      tree: 動態・論点・例外
+      parent_id: null
+      label: 障害切替と負荷時例外
+      slot_id: G2_MECHANISM_AND_LIMITS
+      origin_layer: common
+      stop_when: 通常時と高負荷時の切替時間差異の原因または必要資料が特定できた時点。
+  facts:
+    - id: F1
+      status: 事実
+      subject: 取り込みゲートウェイ
+      metric: 処理件数
+      period: 2025年上期
+      definition: 本番クラスタで正常受付した総件数
+      value: 100万件
+      number: 100
+      unit: 万件
+      access: 社内
+      source_ids:
+        - S1
+      verification: 運用実績報告書第1版p.4の半期集計表と単位を照合。
+      notes:
+        - 再送分は重複除外済み。
+    - id: F2
+      status: 事実
+      subject: 取り込みゲートウェイ
+      metric: 処理件数
+      period: 2026年上期
+      definition: 本番クラスタで正常受付した総件数
+      value: 150万件
+      number: 150
+      unit: 万件
+      access: 社内
+      source_ids:
+        - S1
+      verification: 運用実績報告書第1版p.4の半期集計表と単位を照合。
+      notes:
+        - 再送分は重複除外済み。
+    - id: F3
+      status: 事実
+      subject: 取り込みゲートウェイ
+      metric: 処理件数の前年同期比
+      period: 2025年上期と2026年上期
+      definition: 本番クラスタ正常受付総件数の伸び率
+      value: 50％増
+      number: 50
+      unit: '%'
+      access: 社内
+      source_ids: []
+      verification: 同一定義のF1とF2から増減率を再計算。
+      calculation:
+        operation: 増減率
+        inputs:
+          - F1
+          - F2
+        formula: (150 - 100) / 100 × 100
+      notes: []
+    - id: F4_OLD
+      status: 事実
+      subject: HarborMQクラスタ
+      metric: 障害復旧時間
+      period: 2026年上期
+      definition: 主系停止から副系昇格完了までの所要時間
+      value: 18秒
+      number: 18
+      unit: 秒
+      access: 社内
+      source_ids:
+        - S1
+      verification: 第1版p.4の通常系切替試験記録を照合。
+      notes:
+        - 第2版で12秒へ訂正。
+    - id: F4_NEW
+      status: 事実
+      subject: HarborMQクラスタ
+      metric: 障害復旧時間
+      period: 2026年上期
+      definition: 主系停止から副系昇格完了までの所要時間
+      value: 12秒
+      number: 12
+      unit: 秒
+      access: 社内
+      source_ids:
+        - S2
+      verification: 第2版p.7の訂正後切替試験記録を照合。
+      supersedes: F4_OLD
+      notes:
+        - 通常負荷条件での計測値。
+    - id: F_CTR
+      status: 事実
+      subject: HarborMQクラスタ
+      metric: 高負荷時障害復旧時間
+      period: 2026年上期
+      definition: ピーク負荷下での主系停止から副系昇格完了までの所要時間
+      value: 45秒
+      number: 45
+      unit: 秒
+      access: 社内
+      source_ids:
+        - S2
+      verification: 第2版p.7の高負荷試験記録を照合。
+      notes:
+        - 通常負荷時の12秒と条件が異なる。
+    - id: F_CTX_ONLY
+      status: 事実
+      subject: HarborMQ検証環境
+      metric: ノード構成台数
+      period: 2026年上期
+      definition: 試験クラスタの物理ノード数
+      value: 6台
+      number: 6
+      unit: 台
+      access: 社内
+      source_ids:
+        - S1
+      verification: 第1版p.4の検証環境構成記載を照合。
+      unassigned_reason: context_only
+      notes: []
+  questions:
+    - id: Q1
+      branch_id: B_OV
+      slot_id: G0_SCOPE_MAP
+      label: 全体構成と処理規模
+      question: HarborMQ の処理件数は2025年上期から2026年上期でどれだけ変化したか。
+      period: 2025年上期と2026年上期
+      purpose: 個別コンポーネント分析の前に全体の負荷規模を把握する。
+      coverage: 確認済
+      checked: 運用実績報告書第1版p.4で両期の処理件数を確認。
+      answer: 処理件数は100万件から150万件へ50％増加した。
+      refs:
+        - F1
+        - F2
+        - F3
+      context: []
+      counter_refs: []
+      caveats:
+        - 再送分は除外されている。
+    - id: Q2
+      branch_id: B_COMP_CORE_SPEC
+      entity_id: ENT_CORE
+      label: ゲートウェイ受付件数推移
+      question: 取り込みゲートウェイの半期受付件数はどれだけ増えたか。
+      period: 2025年上期と2026年上期
+      purpose: ゲートウェイ層の負荷増大ペースを確かめる。
+      coverage: 確認済
+      checked: 運用実績報告書第1版p.4の受付件数を確認。
+      answer: 2026年上期は150万件で前年同期比50％増となった。
+      refs:
+        - F1
+        - F2
+        - F3
+      context: []
+      counter_refs: []
+      caveats: []
+    - id: Q3
+      branch_id: B_COMP_CORE_SPEC
+      entity_id: ENT_CORE
+      label: プロトコル別内訳と再送影響
+      question: 受付件数150万件のうちプロトコル別の比率と再送抑止件数はいくらか。
+      period: 2026年上期
+      purpose: 再送による隠れた負荷増を分離する。
+      coverage: 一部確認
+      checked: 総受付件数は確認したがプロトコル別内訳は未開示。
+      answer: 正常受付総数は150万件だがプロトコル別内訳は未確認。
+      refs:
+        - F2
+      context: []
+      counter_refs: []
+      caveats: []
+      request: プロトコル別の受付件数および再送破棄件数の月次集計。
+    - id: Q4
+      branch_id: B_COMP_CORE_PERF
+      entity_id: ENT_CORE
+      label: ピーク遅延と帯域上限
+      question: 取り込みゲートウェイの99パーセンタイル遅延は何ミリ秒か。
+      period: 2026年上期
+      purpose: ピーク時のボトルネック有無を見極める。
+      coverage: 未確認
+      checked: 運用実績報告書第1版・第2版に遅延分布の記載がない。
+      refs: []
+      context:
+        - F2
+      counter_refs: []
+      caveats: []
+      request: ピーク負荷時の99パーセンタイル遅延計測ログ。
+    - id: Q5
+      branch_id: B_COMP_SUPP
+      entity_id: ENT_SUPP
+      label: 複製遅延の実績
+      question: 永続化ブローカー間の複製遅延は通常時とピーク時で何ミリ秒か。
+      period: 2026年上期
+      purpose: データ損失リスクと切替遅延の要因を把握する。
+      coverage: 未確認
+      checked: 運用実績報告書にはブローカー複製遅延の数値がない。
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: ブローカー間複製遅延の監視メトリクスCSV。
+    - id: Q6
+      branch_id: B_COMP_SUPP
+      entity_id: ENT_SUPP
+      label: ディスク容量と圧縮率
+      question: ログ永続化ストレージの圧縮率と残容量推移はどうか。
+      period: 2026年上期
+      purpose: ストレージ増設時期を見通す。
+      coverage: 未調査
+      checked: ストレージ台帳は未着手。
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: ストレージ使用量と圧縮率の月次レポート。
+    - id: Q7
+      branch_id: B_COMP_MINOR
+      entity_id: ENT_MINOR
+      label: 監視送信の負荷影響
+      question: 監視エクスポーターの収集間隔とCPU占有率はどの程度か。
+      period: 2026年上期
+      purpose: 補助モジュールが本番性能を圧迫していないか確認する。
+      coverage: 未調査
+      checked: 監視設定ファイルは未受領。
+      refs: []
+      context: []
+      counter_refs: []
+      caveats: []
+      request: エクスポーター設定定義書とCPU使用率ログ。
+    - id: Q_DYN_FAIL
+      branch_id: B_DYN_ROOT
+      slot_id: G2_MECHANISM_AND_LIMITS
+      label: 通常負荷時の切替時間
+      question: 主系障害時の通常負荷下での切替完了時間は何秒か。
+      period: 2026年上期
+      purpose: 訂正前後の切替性能基準を確定する。
+      coverage: 確認済
+      checked: 第1版の18秒が第2版で12秒へ訂正されたことを確認。
+      answer: 通常負荷時の主系切替時間は訂正後12秒である。
+      refs:
+        - F4_NEW
+      context: []
+      counter_refs: []
+      caveats:
+        - 第1版の18秒から第2版で12秒に訂正されている。
+    - id: Q_DYN_CONFLICT
+      branch_id: B_DYN_ROOT
+      slot_id: G2_MECHANISM_AND_LIMITS
+      label: 高負荷時の切替目標達成可否
+      question: 高負荷環境でも切替時間は15秒以内に収まるか。
+      period: 2026年上期
+      purpose: 通常時実績12秒と高負荷時実績45秒の乖離原因を分離する。
+      coverage: 一部確認
+      checked: 第2版p.7で通常時12秒と高負荷時45秒の両記録を確認。
+      answer: 通常時は12秒だが、高負荷時には45秒を要しており目標達成は断定できない。
+      refs:
+        - F4_NEW
+      context: []
+      counter_refs:
+        - F_CTR
+      conflict: 通常負荷時の切替時間12秒に対し、高負荷試験では45秒かかり条件間の乖離が大きい。
+      caveats: []
+      request: 高負荷試験時の負荷条件と切替遅延の内訳ログ。
+  reading_order:
+    - Q1
+    - Q2
+    - Q3
+    - Q4
+    - Q5
+    - Q6
+    - Q7
+    - Q_DYN_FAIL
+    - Q_DYN_CONFLICT
+  highlights:
+    - 2026年上期の受付件数は150万件（前年同期比50％増）に拡大した。
+    - 通常負荷時の主系切替は12秒だが、高負荷時は45秒の反証記録があり要因確認が必要。
+files:
+  - format: html
+    path: research.html
+checks:
+  - item: 構成要素と出典・計算・反証の照合
+    result: 合格
+    detail: N階層ツリー、エンティティ網羅、訂正履歴、反証記録を照合。
+remaining:
+  - ピーク遅延、複製遅延、高負荷切替内訳の追加資料が未確認。

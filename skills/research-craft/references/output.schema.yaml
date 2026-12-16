@@ -1,5 +1,5 @@
 $schema: https://json-schema.org/draft/2020-12/schema
-title: project.output v1.0
+title: project.output v2.0
 type: object
 additionalProperties: false
 required:
@@ -17,7 +17,9 @@ required:
 - remaining
 properties:
   schema_version:
-    const: '1.0'
+    enum:
+    - '1.0'
+    - '2.0'
   kind:
     const: project.output
   example:
@@ -315,3 +317,7 @@ $defs:
       audience:
         type: string
         pattern: \S
+      design_run_id:
+        type: string
+        pattern: ^[A-Za-z][A-Za-z0-9_.-]{0,79}$
+        description: 実査ランが参照する設計ラン（mode=設計）の実行ID

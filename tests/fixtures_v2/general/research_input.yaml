@@ -1,0 +1,27 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_GEN_D1
+data:
+  subject: 地方自治体の窓口デジタル化施策
+  purpose: 対象範囲、主要構成要素、運用上の制約と反証事例を整理する。
+  as_of: '2026-03-31'
+  scope: 2024年度から2026年度の導入事例
+  mode: 設計
+  web: false
+  domain_pack: general
+  entities_seed:
+    - id: ENT_PORTAL
+      name: オンライン申請基盤
+      kind: module
+      parent_entity_id: null
+      tier: core
+      tier_reason: 住民受付の大部分を集約する中核チャネル。
+    - id: ENT_COUNTER
+      name: 窓口補助端末
+      kind: module
+      parent_entity_id: null
+      tier: minor
+      tier_reason: 高齢者来庁時の補助用途に限定された端末群。

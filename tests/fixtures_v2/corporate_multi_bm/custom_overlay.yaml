@@ -1,0 +1,50 @@
+kind: domain_overlay
+id: custom/audit-ops
+title: カスタム運用監査オーバーレイ
+applies_to:
+  - corporate
+revenue_formula: 契約件数 × 月額単価 − 値引調整額
+operations:
+  - op: adds
+    parent_slot: B_MARKET_COMP
+    slot_id: OV_CUSTOM_CONCENTRATION
+    label: 上位顧客集中度と解約影響
+    stop_when: 上位10社の売上構成比と契約更新条件を特定できた時点。
+    questions:
+      - id_suffix: top_customer_share
+        label: 上位顧客の売上構成比
+        question: 上位10社が事業売上に占める比率と直近3年の入替状況はどうか。
+        purpose: 特定顧客の離脱が収益に与える影響幅を把握する。
+        request: 顧客別売上上位一覧と契約更新履歴
+  - op: specializes
+    target_slot: B_REVENUE_MARGIN
+    slot_id: OV_CUSTOM_PRICING
+    label: 従量単価と契約値引の構造
+    split_type: formula
+    split_axis: 単価区分と値引条件の分解
+    boundary_rule:
+      unit: 料金プラン別の月次実績
+      split_example: 標準単価と大口値引適用後単価を分けて照合する
+      keep_example: 同一料金体系内の軽微な請求端数調整は別区分にしない
+    stop_when: プラン別の実効単価と粗利率を月次で照合できた時点。
+    questions:
+      - id_suffix: effective_unit_price
+        label: プラン別実効単価の推移
+        question: 値引控除後の実効単価は直近4四半期でどう推移しているか。
+        purpose: 数量増と単価変化を分離して収益性を確かめる。
+        request: 料金プラン別の月次売上・数量集計表
+  - op: replaces
+    target_slot: B_SUPPLY_CAPITAL
+    slot_id: OV_CUSTOM_CAPACITY
+    label: 運用基盤キャパシティと設備投資
+    stop_when: 稼働率上限と増設投資の単位コストを確認できた時点。
+    questions:
+      - id_suffix: capacity_headroom
+        label: 基盤稼働率と増設余力
+        question: 現行インフラのピーク稼働率と追加投資が必要になる閾値はどこか。
+        purpose: 成長に伴う追加設備投資のタイミングと金額感を把握する。
+        request: 稼働率推移ログと設備増設見積書
+  - op: removes
+    target_slot: C5_CAPITAL_ALLOC
+    disposition: deferred
+    reason: 初期調査フェーズでは損益・流動性を優先し、中長期資本配分は次段階で検証する。

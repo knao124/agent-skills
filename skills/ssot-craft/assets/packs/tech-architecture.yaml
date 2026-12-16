@@ -1,0 +1,134 @@
+kind: domain_pack
+id: tech-architecture
+title: ソフトウェア・システムアーキテクチャ監査
+version: '2.0'
+legacy_analysis: 一般
+strict_trees: false
+trees:
+- name: 全体構成・境界
+  role: orientation_and_whole
+  split_type: aspect_parallel
+  split_axis: システム境界・前提制約・全体トポロジの観点
+- name: コンポーネント・データフロー
+  role: entity_decomposition
+  split_type: entity_instance
+  split_axis: サブシステム・モジュール・サービス単位
+- name: 非機能・運用・障害リスク
+  role: exceptions_and_events
+  split_type: aspect_parallel
+  split_axis: 性能・セキュリティ・運用性・障害モードの観点
+tier_floors:
+  core: 3
+  supporting: 2
+  minor: 1
+mandatory_backbone_slots:
+- TA0_CONTEXT_BOUNDARY
+- TA1_COMPONENTS
+- TA2_NFR_AND_FAILURE
+slots:
+- slot_id: TA0_CONTEXT_BOUNDARY
+  tree: 全体構成・境界
+  parent_slot: null
+  label: システム境界・外部依存・技術前提
+  stop_when: システム境界、外部連携先、デプロイ構成および全サブシステム一覧がコード・設定から確定した時点。
+  questions:
+  - id_suffix: context_boundary
+    label: システム境界と外部依存一覧
+    question: 対象システムの責務境界はどこにあり、どの外部API・データストア・実行基盤に依存しているか。
+    purpose: 監査対象の内側と外部依存・責任分界点を明確にする。
+    request: アーキテクチャ図、インフラ構成定義（IaC/Docker/設定）、依存パッケージ一覧
+  - id_suffix: subsystem_inventory
+    label: 全サブシステム・モジュール一覧と重要度
+    question: システムはどのサブシステム・サービス・モジュールで構成され、各要素の責務と重要度はどう分類されるか。
+    purpose: 監査すべき中核モジュールと周辺コンポーネントの抜け漏れを防ぐ。
+    request: リポジトリ構成、サービス一覧、デプロイマニフェスト
+- slot_id: TA1_COMPONENTS
+  tree: コンポーネント・データフロー
+  parent_slot: null
+  label: 主要データフローとインターフェース契約
+  stop_when: 主要ユースケースの入力から永続化・出力までのデータフローと境界契約が実装ベースで照合できた時点。
+  questions:
+  - id_suffix: dataflow
+    label: 主要データフローと状態遷移
+    question: 主要なリクエスト・バッチ処理はどのコンポーネントをどの順で通過し、どこで状態を永続化・変換するか。
+    purpose: 設計図と実コードの乖離および整合性境界を特定する。
+    request: エントリポイント実装、APIスキーマ、DBスキーマ、イベント定義
+  - id_suffix: interface_contracts
+    label: コンポーネント間インターフェースと結合度
+    question: コンポーネント間は同期・非同期のどの契約で接続され、スキーマ変更や障害がどこまで波及するか。
+    purpose: 密結合箇所と変更容易性・後方互換性の制約を把握する。
+    request: インターフェース定義、API仕様、メッセージキュー設定、統合テスト
+- slot_id: TA2_NFR_AND_FAILURE
+  tree: 非機能・運用・障害リスク
+  parent_slot: null
+  label: 非機能要件・セキュリティ・障害モードと運用
+  stop_when: 性能ボトルネック・権限境界・単一障害点・監視と復旧手順の実態が確認できた時点。
+  questions:
+  - id_suffix: perf_scalability
+    label: 性能・スケーラビリティと容量制約
+    question: スループット・レイテンシ・データ量増加に対するボトルネックとスケーリング上限はどこにあるか。
+    purpose: 負荷増大時に破綻する箇所を設計値ではなく実測・実装から特定する。
+    request: 負荷試験結果、クエリ実行計画、メトリクス、リソース上限設定
+  - id_suffix: security_failure
+    label: セキュリティ境界・単一障害点と復旧性
+    question: 認証・認可・秘密情報管理の境界に弱点はないか、また主要障害時のフェイルオーバー・復旧手順（RTO/RPO）は検証されているか。
+    purpose: 重大インシデントにつながる設計欠陥と運用リスクを特定する。
+    request: 認証認可実装、権限設定、バックアップ・復旧手順書、障害対応履歴
+entity_templates:
+  core:
+  - slot_id: TA_ENT_RESP
+    label: 責務・インターフェースとデータ所有権
+    stop_when: モジュールの責務境界、公開契約、所有データストアが実装から確定した時点。
+    questions:
+    - id_suffix: responsibility
+      label: 責務境界と入出力契約
+      question: このコンポーネントの責務範囲、入出力インターフェース、および排他的に所有するデータは何か。
+      purpose: 責務の重複やデータ所有権の曖昧さを検出する。
+      request: モジュール実装、API/イベント定義、テーブル・ストア定義
+  - slot_id: TA_ENT_INTERNAL
+    label: 内部構造・状態管理と依存関係
+    stop_when: 内部処理フロー、状態管理、同期・非同期依存がコードから確認できた時点。
+    questions:
+    - id_suffix: internal_flow
+      label: 内部処理フロー・状態遷移と依存先
+      question: 内部の主要処理・状態遷移はどう実装されており、どの他モジュール・外部サービスに依存しているか。
+      purpose: 複雑度・整合性リスク・カスケード障害の経路を把握する。
+      request: コアロジック実装、状態遷移図、依存グラフ、テストコード
+  - slot_id: TA_ENT_RELIABILITY
+    label: 障害モード・性能制約と運用リスク
+    stop_when: 異常系挙動、リトライ・冪等性、監視・テストカバレッジが確認できた時点。
+    questions:
+    - id_suffix: reliability
+      label: 障害時の挙動・冪等性と運用上の弱点
+      question: 依存先障害やタイムアウト時の挙動、冪等性・リトライ設計、および監視・テスト上の不足は何か。
+      purpose: 本番障害を引き起こすエッジケースと技術的負債を特定する。
+      request: エラーハンドリング実装、監視アラート定義、障害記録、テスト結果
+  supporting:
+  - slot_id: TA_SUP_CONTRACT
+    label: 役割・接続契約と依存方向
+    stop_when: 補助モジュールの役割と利用元・依存先が特定できた時点。
+    questions:
+    - id_suffix: sup_contract
+      label: 役割と他コンポーネントとの接続契約
+      question: この補助コンポーネントは何を提供し、どの中核コンポーネントとどのような契約で連携しているか。
+      purpose: 周辺機能の中核への影響経路を明確にする。
+      request: インターフェース定義、設定ファイル、呼び出し元コード
+  - slot_id: TA_SUP_OPS
+    label: 運用負荷・障害波及と更新制約
+    stop_when: 停止時の波及範囲と保守・更新上の制約が確認できた時点。
+    questions:
+    - id_suffix: sup_ops
+      label: 障害波及範囲と保守・更新制約
+      question: このコンポーネントが停止・遅延した場合の業務影響と、更新・移行時の制約は何か。
+      purpose: 補助機能からの意図しない全系障害リスクを確認する。
+      request: 依存設定、運用手順書、障害時のフォールバック実装
+  minor:
+  - slot_id: TA_MIN_INVENTORY
+    label: 役割・実行環境と廃止・置換余地
+    stop_when: 周辺モジュールの役割・稼働実態・影響の軽微さが確認できた時点。
+    questions:
+    - id_suffix: min_inventory
+      label: 役割・稼働実態と影響範囲
+      question: この周辺モジュール・バッチの用途、実行頻度、依存元および停止時の影響範囲はどの程度か。
+      purpose: 放置コンポーネントや隠れた依存の見落としを防ぐ。
+      request: ジョブ定義、リポジトリ構成、実行ログ

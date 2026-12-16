@@ -18,6 +18,13 @@ def domain(a, d, files, done):
     graph(runs, lambda r: [v["id"] for v in r["uses"]])
     check_fk(d["deliveries"], runs, "deliveries")
     for r in runs.values():
+        if r.get("design_run_id"):
+            check_fk([r["design_run_id"]], runs, f"{r['id']}.design_run_id")
+            need(
+                runs[r["design_run_id"]]["kind"] == "research",
+                "DESIGN_REF",
+                f"{r['id']} の design_run_id は research ランを指定してください",
+            )
         for p in r["uses"]:
             need(p["revision"] == runs[p["id"]]["output_revision"], "STALE", r["id"])
     if done:
@@ -34,6 +41,13 @@ def domain(a, d, files, done):
                     "STALE",
                     current,
                 )
+                did = runs[current].get("design_run_id")
+                if did:
+                    need(
+                        runs[did]["review"] == "確認済" and runs[did]["state"] == "完了",
+                        "DESIGN_REF",
+                        f"{current} が参照する設計ラン {did} が完了・確認済ではありません",
+                    )
                 stack.extend(x["id"] for x in runs[current]["uses"])
         need(
             set(a["requested"]) == {runs[k]["kind"] for k in d["deliveries"]},

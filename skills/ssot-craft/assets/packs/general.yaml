@@ -1,0 +1,134 @@
+kind: domain_pack
+id: general
+title: 汎用ロジックツリー調査（中立・3ツリー構成）
+version: '2.0'
+legacy_analysis: 一般
+strict_trees: false
+trees:
+- name: 対象全体像
+  role: orientation_and_whole
+  split_type: aspect_parallel
+  split_axis: 対象定義・境界・構成一覧の観点
+- name: 構成要素・構造
+  role: entity_decomposition
+  split_type: entity_instance
+  split_axis: 構成要素ごとの役割・構造単位
+- name: 動態・論点・例外
+  role: exceptions_and_events
+  split_type: aspect_parallel
+  split_axis: 因果メカニズム・代替・制約・例外の観点
+tier_floors:
+  core: 3
+  supporting: 2
+  minor: 1
+mandatory_backbone_slots:
+- G0_SCOPE_MAP
+- G1_COMPONENTS
+- G2_MECHANISM_AND_LIMITS
+slots:
+- slot_id: G0_SCOPE_MAP
+  tree: 対象全体像
+  parent_slot: null
+  label: 対象定義・構成要素一覧・前提境界
+  stop_when: 対象の定義・対象範囲の境界・全構成要素の一覧が一次資料で特定できた時点。
+  questions:
+  - id_suffix: definition_boundary
+    label: 対象の定義と分析境界
+    question: 調査対象の定義、対象期間・対象範囲の境界、および対象外とする境界条件は何か。
+    purpose: 比較対象と前提条件を固定し、構成要素の抜け漏れと混同を防ぐ。
+    request: 対象の公式定義、概要資料、対象範囲を示す一次資料
+  - id_suffix: entity_inventory
+    label: 全構成要素の一覧と重要度区分
+    question: 対象はどの構成要素から成り、各要素の規模・役割・重要度区分はどう整理されるか。
+    purpose: 以降の深掘り対象と簡易確認対象の配分根拠を明確にする。
+    request: 全体構成図、構成要素一覧、規模や比率を示す基礎資料
+- slot_id: G1_COMPONENTS
+  tree: 構成要素・構造
+  parent_slot: null
+  label: 主要構成要素の役割と関係構造
+  stop_when: 主要構成要素ごとの機能・入力と出力・定量実績または定性根拠が対応づいた時点。
+  questions:
+  - id_suffix: roles_structure
+    label: 構成要素ごとの役割と相互関係
+    question: 各構成要素はどの機能を担い、他の要素とどのように依存・接続しているか。
+    purpose: 全体の動きを個別要素の役割へ分解して因果の経路を特定する。
+    request: 構成仕様、関係図、運用・業務フロー資料
+  - id_suffix: component_metrics
+    label: 構成要素別の定量・定性実績
+    question: 構成要素ごとの主要指標・規模・実績はどの水準にあり、全体の構成にどう寄与しているか。
+    purpose: 定性的な説明と実際の寄与度・実績値を照合する。
+    request: 要素別の実績表、統計データ、記録明細
+- slot_id: G2_MECHANISM_AND_LIMITS
+  tree: 動態・論点・例外
+  parent_slot: null
+  label: 因果メカニズム・比較代替・制約と例外
+  stop_when: 変化要因・比較対象との差・前提が崩れる制約や例外事象の根拠が整理できた時点。
+  questions:
+  - id_suffix: causal_drivers
+    label: 変化の因果メカニズムと主因
+    question: 対象の状態や成果を動かしている主因と副因は何か、一次資料でどこまで裏付けられるか。
+    purpose: 相関・推測と一次資料で裏付けられた因果要因を区別する。
+    request: 時系列実績、要因分解データ、比較記録
+  - id_suffix: limits_counterevidence
+    label: 制約条件・例外事象・反証の確認
+    question: 対象の成立前提を脅かす制約・代替手段・例外事象または反証資料は存在するか。
+    purpose: 都合のよい根拠だけに偏らず、適用限界と反証を同時に押さえる。
+    request: 制約条件の記載、障害・例外記録、代替比較資料・反証資料
+entity_templates:
+  core:
+  - slot_id: G_ENT_ROLE
+    label: 要素の定義・役割と位置づけ
+    stop_when: 要素の定義・役割・他要素との境界が確定した時点。
+    questions:
+    - id_suffix: role
+      label: 要素の定義と位置づけ
+      question: この構成要素の定義、担う役割、全体の中での位置づけは何か。
+      purpose: 対象要素の範囲を他の要素と区別する。
+      request: 対象要素の概要資料、仕様・定義書
+  - slot_id: G_ENT_PERFORMANCE
+    label: 実績・構成比と変化要因
+    stop_when: 要素の主要実績と変化要因が一次資料で照合できた時点。
+    questions:
+    - id_suffix: performance
+      label: 定量・定性実績と変化要因
+      question: この構成要素の実績・規模はどう推移し、変化の主因は何か。
+      purpose: 全体への寄与度と変化の持続性を見極める。
+      request: 要素別の実績明細、時系列記録
+  - slot_id: G_ENT_RISKS
+    label: 制約・例外・未確認論点
+    stop_when: 要素固有の制約・代替・反証または不足資料が特定できた時点。
+    questions:
+    - id_suffix: risks
+      label: 固有の制約・代替と未確認点
+      question: この構成要素に固有の制約条件、代替手段、例外事象または未確認事項は何か。
+      purpose: 見落としやすい固有リスクと追加確認の優先度を明確にする。
+      request: 制約・例外記録、比較評価資料
+  supporting:
+  - slot_id: G_SUP_OVERVIEW
+    label: 概要と全体への位置づけ
+    stop_when: 要素の役割と全体への接続関係が特定できた時点。
+    questions:
+    - id_suffix: overview
+      label: 要素の役割と接続関係
+      question: この構成要素は何を担い、主要要素とどのように接続しているか。
+      purpose: 補助要素の役割と全体への影響経路を把握する。
+      request: 要素の概要資料、構成一覧
+  - slot_id: G_SUP_METRICS_RISKS
+    label: 規模・実績と主要留意点
+    stop_when: 規模感と留意点が一次資料で確認できた時点。
+    questions:
+    - id_suffix: metrics_risks
+      label: 実績水準と主要リスク
+      question: この構成要素の規模・実績水準と、全体に影響し得る制約・未確認点は何か。
+      purpose: 重要度区分の妥当性と波及リスクを確認する。
+      request: 要素別の実績概要、リスク記載
+  minor:
+  - slot_id: G_MIN_IDENTITY
+    label: 概要・帰属と影響規模
+    stop_when: 要素の存在・帰属・全体影響の軽微さが確認できた時点。
+    questions:
+    - id_suffix: identity
+      label: 要素の概要・帰属と規模感
+      question: この構成要素の概要、帰属先、現在のフェーズおよび全体への影響規模はどの程度か。
+      purpose: 軽微要素の抜け漏れを防ぎつつ、将来の重要化リスクがないか確認する。
+      request: 構成要素一覧、規模・フェーズを示す基礎資料

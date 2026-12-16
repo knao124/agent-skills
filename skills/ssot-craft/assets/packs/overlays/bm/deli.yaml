@@ -1,0 +1,87 @@
+kind: domain_overlay
+id: bm/deli
+title: 惣菜販売ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 区画・商品別の販売点数 × 値引後実現売価（商業施設控除前レジ売上と入金額を分離）
+operations:
+- op: specializes
+  target_slot: B_PROFILE
+  slot_id: BM_DELI_FACILITY_DEP
+  label: 商業施設運営者への依存と拠点構成
+  stop_when: 施設運営者別の売上比率と未精算残高・既存拠点構成が確認できた時点。
+  questions:
+  - id_suffix: facility_dependence
+    label: 施設運営者別の売上依存と既存拠点の増減
+    question: 施設運営者別の売上・未精算残高はいくらか、また両期間を通じて営業した既存拠点の売上・客数はどう動いたか。
+    purpose: 来店客と精算相手を区別し、開閉店・改装の影響と既存拠点の推移を分離する。
+    request: 出店契約、施設別精算書、開閉店日・日別実績
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_DELI_UNIT_ECONOMICS
+  label: 販売点数・値引き・廃棄原価・人件費と区画損益
+  split_type: formula
+  split_axis: 製造販売廃棄の物量収支・定価対値引売価・原価負担区分・人件費とFL比率・区画別利益の採算式要素
+  boundary_rule:
+    unit: 区画・商品別の月次および日次実績
+    split_example: 個数または重量で揃えた物量収支、定価販売と値引販売、工場と区画の原価負担、雇用形態別人件費・人時売上高・FL比率、施設手数料・最低保証・共益費後の区画利益を照合する
+    keep_example: 固定賃料と歩合手数料を重複控除せず、工場原価と区画原価を二重計上しない
+  stop_when: 商品別物量収支・値引率・原価負担区分・人件費とFL比率・区画別損益が照合できた時点。
+  questions:
+  - id_suffix: volume_waste
+    label: 商品別の製造・販売・廃棄の物量収支
+    question: 商品ごとに個数か重量に揃えると、期首在庫と製造・移動分は販売、廃棄、返品、残数にどう分かれるか。
+    purpose: 製造量と販売量の差および廃棄ロスを特定する。
+    request: 商品別日報、棚卸表、廃棄台帳
+  - id_suffix: markdown_pricing
+    label: 定価販売と値引販売の数量・実現単価
+    question: 定価販売と値引販売で数量と実現単価はどう違うか。
+    purpose: 値引率の変化と品揃え構成の変化を切り分ける。
+    request: 時刻別POS、価格マスター
+  - id_suffix: cogs_allocation
+    label: 工場と区画の原材料・加工費・廃棄損負担
+    question: 原材料と加工費、廃棄損を工場と区画のどこで負担し、振替計上に重複はないか。
+    purpose: 製造部門と販売区画の原価二重計上や付け替えを防ぐ。
+    request: 原価明細、振替伝票、廃棄記録
+  - id_suffix: labor_fl_economics
+    label: 雇用形態別の人件費・人時売上高とFL比率
+    question: 区画・工場別の正社員とパート・アルバイトの人員・労働時間・人件費構成、人時売上高、および原材料費と人件費を合算したFL比率はどう推移しているか。
+    purpose: 売上に占める労務負担の重さと、シフト配置・雇用形態構成の改善余地を定量把握する。
+    request: 勤怠・シフト実績、給与明細、雇用形態別人員表、区画別月次損益表
+  - id_suffix: counter_profit
+    label: 施設手数料・共益費控除後の区画別損益
+    question: 各区画で商品別の値引き・廃棄を引き、施設手数料、最低保証、共益費を反映した後にいくら残るか。
+    purpose: 固定賃料と歩合の重複控除を避け、区画別の実質採算を把握する。
+    request: 出店契約、区画別損益表
+- op: specializes
+  target_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_DELI_SUPPLY_SETTLEMENT
+  label: 製造供給の欠品廃棄・人員シフト・売上精算・衛生と契約継続
+  split_type: aspect_parallel
+  split_axis: 時間帯別需給調整・売場と製造の人員シフト制約・施設売上精算・衛生法令遵守・拠点賃借継続の運営観点
+  boundary_rule:
+    unit: 区画・拠点ごとの日報・勤怠・精算・契約記録
+    split_example: 時間帯別の欠品・売れ残り、売場と製造の離職率・シフト充足、レジ売上と施設控除・入金の差、許可と衛生記録、全拠点の契約継続承諾条件を照合する
+    keep_example: 商業施設からの振込純額をそのまま総額売上とみなさない
+  stop_when: 欠品廃棄バランス・人員シフト制約・施設精算差額・衛生管理・賃借契約継続条件が確認できた時点。
+  questions:
+  - id_suffix: stockout_leftover
+    label: 時間帯別の欠品と売れ残り
+    question: 時間帯ごとの欠品（売切時刻）と売れ残り廃棄はどれだけ発生しているか。
+    purpose: 販売機会の逸失と過剰製造ロスのずれを把握する。
+    request: 製造日報、売切時刻記録、廃棄記録
+  - id_suffix: staffing_turnover
+    label: 売場・製造の人員配置、離職率と採用・シフト制約
+    question: 売場販売員と製造要員の離職率・欠員状況・最低賃金改定の影響はどうか、また繁忙時間帯のシフト充足や応援体制に制約はあるか。
+    purpose: 人手不足による売場稼働低下・機会損失や人件費上振れリスクを把握する。
+    request: 従業員名簿・入退社履歴、求人・採用費明細、シフト充足実績
+  - id_suffix: facility_settlement
+    label: レジ売上と施設控除・入金額の照合
+    question: レジ売上と施設側の控除項目、実際の入金額の差はいくらか。
+    purpose: 売上認識額と現金化額・控除手数料の対応を検証する。
+    request: 施設精算書、総勘定元帳、入金明細
+  - id_suffix: hygiene_lease
+    label: 衛生許可と賃借区画の契約継続条件
+    question: 各拠点に必要な営業許可・衛生管理の実施状況と、転貸・名義変更・契約継続に必要な承諾の取得状況はどうか。
+    purpose: 休業・回収リスクと出店継続の契約条件を全拠点で確認する。
+    request: 許可証、衛生管理記録、全拠点の賃貸借契約書・覚書・承諾書

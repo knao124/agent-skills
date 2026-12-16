@@ -599,16 +599,19 @@ def add_section_header(
     add_hline(slide, x, y, w, color_hex=rule_color, thickness_pt=1.05)
     t_col = rule_color if rule_color != BORDER else NAVY
     if right_meta:
-        meta_w = min(2.40, w * 0.42) if len(right_meta) > 8 else min(1.40, w * 0.28)
-        t_pt = fit_pt(title, w - meta_w - 0.06, desired_pt=9.8, bold=True, min_pt=8.0)
-        m_pt = fit_pt(right_meta, meta_w, desired_pt=8.2, bold=False, min_pt=7.0)
+        meta_w = min(2.40, w * 0.36) if len(right_meta) > 8 else min(1.40, w * 0.28)
+        title_w = max(0.80, w - meta_w - 0.12)
+        t_pt = fit_pt(title, title_w, desired_pt=9.8, bold=True, min_pt=8.0)
+        disp_title = truncate_to_width(title, title_w, t_pt, bold=True)
+        m_pt = fit_pt(right_meta, meta_w - 0.04, desired_pt=8.2, bold=False, min_pt=7.0)
+        disp_meta = truncate_to_width(right_meta, meta_w - 0.04, m_pt, bold=False)
         add_textbox(
             slide,
             x,
             y + 0.04,
-            w - meta_w,
+            title_w,
             0.25,
-            [{"runs": [(title, t_pt, True, t_col)], "align": PP_ALIGN.LEFT}],
+            [{"runs": [(disp_title, t_pt, True, t_col)], "align": PP_ALIGN.LEFT}],
             vertical_anchor=MSO_ANCHOR.MIDDLE,
             word_wrap=False,
         )
@@ -618,19 +621,20 @@ def add_section_header(
             y + 0.04,
             meta_w,
             0.25,
-            [{"runs": [(right_meta, m_pt, False, TEXT_MUTED)], "align": PP_ALIGN.RIGHT}],
+            [{"runs": [(disp_meta, m_pt, False, TEXT_MUTED)], "align": PP_ALIGN.RIGHT}],
             vertical_anchor=MSO_ANCHOR.MIDDLE,
             word_wrap=False,
         )
     else:
-        t_pt = fit_pt(title, w, desired_pt=9.8, bold=True, min_pt=8.2)
+        t_pt = fit_pt(title, w - 0.04, desired_pt=9.8, bold=True, min_pt=8.2)
+        disp_title = truncate_to_width(title, w - 0.04, t_pt, bold=True)
         add_textbox(
             slide,
             x,
             y + 0.04,
             w,
             0.25,
-            [{"runs": [(title, t_pt, True, t_col)], "align": PP_ALIGN.LEFT}],
+            [{"runs": [(disp_title, t_pt, True, t_col)], "align": PP_ALIGN.LEFT}],
             vertical_anchor=MSO_ANCHOR.MIDDLE,
             word_wrap=False,
         )

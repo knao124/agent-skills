@@ -28,7 +28,17 @@ def plan(register):
     cursor = 1
     for sec in register["sections"]:
         for br in sec["branches"]:
-            cursor += (len(br["items"]) + len(br.get("related", [])) + 13) // 14
+            n_own = len(br["items"])
+            n_rel = len(br.get("related", []))
+            if n_own > 0:
+                n_own_chunks = (n_own + 13) // 14
+                n_own_last = n_own - (n_own_chunks - 1) * 14
+                ref_cap = 6 if 1 <= n_own_last <= 4 else 4
+                extra_refs = max(0, n_rel - ref_cap)
+                n_chunks = n_own_chunks + (extra_refs + 13) // 14
+            else:
+                n_chunks = max(1, (n_rel + 13) // 14)
+            cursor += n_chunks
             for it in br["items"]:
                 by_key[it["id"]] = (cursor, br["code"], it)
                 cursor += 1
@@ -39,13 +49,20 @@ def plan(register):
             if not items:
                 raise ValueError(f"{code} 空の分類。未調査の項目を疑問として残す")
             toc.append([2, flat(code + br["title"] + br["coverage"]), len(pages) + 1])
-            entries = [(by_key[it["id"]][0], it) for it in items]
+            own_entries = [(by_key[it["id"]][0], it) for it in items]
+            rel_entries = []
             for key in br.get("related", []):
                 if key not in by_key or by_key[key][1] == code:
                     raise ValueError("関連参照先が不正")
                 page, owner, it = by_key[key]
-                entries.append((page, {**it, "label": f"参照 {owner}　{it['label']}"}))
-            chunks = [entries[i : i + 14] for i in range(0, len(entries), 14)]
+                rel_entries.append((page, {**it, "cross_reference": True, "label": f"参照 {owner}　{it['label']}"}))
+            chunks = [own_entries[i : i + 14] for i in range(0, len(own_entries), 14)]
+            if rel_entries:
+                ref_cap = 6 if 1 <= len(chunks[-1]) <= 4 else 4
+                chunks[-1] = chunks[-1] + rel_entries[:ref_cap]
+                overflow = rel_entries[ref_cap:]
+                for i in range(0, len(overflow), 14):
+                    chunks.append(overflow[i : i + 14])
             for j, chunk in enumerate(chunks):
                 suffix = f"（{j + 1}/{len(chunks)}）" if len(chunks) > 1 else ""
                 pages.append(
@@ -118,8 +135,9 @@ def check_navigation(slide, pdf, targets, slide_numbers, fail):
             label = max(left, key=lambda s: s.left, default=None)
             want = flat(targets[target]["label"])
             status = targets[target]["status"]
-            if len(targets) > 7:
-                want = ("□" if status == "疑問" else "■") + want
+            if len(targets) > 7 or targets[target].get("cross_reference"):
+                prefix = "▶" if status == "目次" else ("□" if status == "疑問" else "■")
+                want = prefix + want
             else:
                 tag = max(
                     (s for s in left if s != label), key=lambda s: s.left, default=None

@@ -1,0 +1,134 @@
+kind: domain_pack
+id: market-industry
+title: 市場・産業構造分析
+version: '2.0'
+legacy_analysis: 一般
+strict_trees: false
+trees:
+- name: 市場定義・規模
+  role: orientation_and_whole
+  split_type: aspect_parallel
+  split_axis: 市場境界・規模推移・需要構造の観点
+- name: バリューチェーン・競争構造
+  role: entity_decomposition
+  split_type: entity_instance
+  split_axis: 産業階層・セグメント・主要プレイヤー単位
+- name: 規制・技術変化・論点
+  role: exceptions_and_events
+  split_type: aspect_parallel
+  split_axis: 規制・技術代替・構造転換リスクの観点
+tier_floors:
+  core: 3
+  supporting: 2
+  minor: 1
+mandatory_backbone_slots:
+- MI0_MARKET_DEF
+- MI1_VALUE_CHAIN
+- MI2_DRIVERS_AND_RISKS
+slots:
+- slot_id: MI0_MARKET_DEF
+  tree: 市場定義・規模
+  parent_slot: null
+  label: 市場定義・規模推移・数量と単価の分解
+  stop_when: 地域・製品範囲・集計定義を揃えた市場規模推移と数量・単価要因が確認できた時点。
+  questions:
+  - id_suffix: market_definition
+    label: 市場の定義・地域範囲と統計差異
+    question: 対象市場の製品・サービス境界、地域範囲、集計単位はどう定義され、主要統計間で定義差はあるか。
+    purpose: 異なる定義の市場規模数値を混ぜる誤りを防ぐ。
+    request: 公的統計の定義書、業界団体調査の集計要領、調査レポートの調査範囲
+  - id_suffix: market_size_growth
+    label: 市場規模の推移と数量・価格要因
+    question: 同一定義の市場規模は過去数年間でどう推移し、数量成長と価格変化の寄与はそれぞれいくらか。
+    purpose: インフレ・単価上昇による膨張と実質需要の伸びを区別する。
+    request: 時系列統計原表、出荷数量・金額データ、価格指数
+- slot_id: MI1_VALUE_CHAIN
+  tree: バリューチェーン・競争構造
+  parent_slot: null
+  label: バリューチェーン利益配分と競争構造
+  stop_when: 川上から川下までの機能分担・利益配分・市場集中度・参入障壁が整理できた時点。
+  questions:
+  - id_suffix: value_chain_pool
+    label: バリューチェーンの各工程と利益プール
+    question: 産業のバリューチェーンはどの工程に分かれ、どの工程・プレイヤーに付加価値と利益が集中しているか。
+    purpose: 構造的に高収益な層と価格競争に陥りやすい層を特定する。
+    request: 工程別プレイヤーの開示決算、流通マージン構造資料、取引慣行調査
+  - id_suffix: concentration_barriers
+    label: 市場集中度・価格決定力と参入障壁
+    question: 上位プレイヤーのシェア推移、顧客・仕入先の集中度、および新規参入を阻む要因（規模・規制・切替コスト等）は何か。
+    purpose: 競争激化リスクと価格転嫁力の構造的根拠を把握する。
+    request: シェア統計、主要企業の開示資料、独占禁止・取引実態調査
+- slot_id: MI2_DRIVERS_AND_RISKS
+  tree: 規制・技術変化・論点
+  parent_slot: null
+  label: 規制変更・技術代替・構造転換リスク
+  stop_when: 主要な法規制・標準化・代替技術・マクロ変動が市場構造に与える影響と時期が整理できた時点。
+  questions:
+  - id_suffix: regulation_tech
+    label: 法規制・標準化と技術代替の影響
+    question: 産業のルールを変え得る法規制改正・業界標準・代替技術は何があり、いつどの範囲へ影響するか。
+    purpose: 既存の延長線では予測できない構造変化と代替リスクを早期に捉える。
+    request: 官公庁の制度改正資料、パブリックコメント、技術標準化動向、代替サービスの普及統計
+  - id_suffix: structural_debates
+    label: 産業内の主要論点と未確定の不確実性
+    question: 業界内で見解が割れている成長前提や収益構造の論点は何か、結論を左右する未確定指標はどれか。
+    purpose: コンセンサスと未検証仮説を区別し、追加調査の焦点を絞る。
+    request: 業界団体の見解、主要各社の決算説明・中期計画、相反する調査データ
+entity_templates:
+  core:
+  - slot_id: MI_ENT_POSITION
+    label: セグメント・プレイヤーの位置づけと商流
+    stop_when: 当該セグメントまたはプレイヤーの市場内位置づけ・顧客・提供価値が確定した時点。
+    questions:
+    - id_suffix: position
+      label: 市場内での位置づけと提供価値
+      question: このセグメントまたは主要プレイヤーはバリューチェーンのどの位置を占め、誰に何を提供しているか。
+      purpose: 比較対象となる競争領域とビジネスモデルの違いを揃える。
+      request: 企業開示、事業概要、業界マップ
+  - slot_id: MI_ENT_ECONOMICS
+    label: 規模・シェア推移と収益性
+    stop_when: 売上・数量シェア・利益率の水準と推移が一次資料で確認できた時点。
+    questions:
+    - id_suffix: economics
+      label: 規模・シェアと収益性推移
+      question: 売上規模・市場シェア・利益率はどう推移しており、競合との収益性差はどこから生じているか。
+      purpose: 規模の優位性と単位採算の強さを定量比較する。
+      request: 有価証券報告書、セグメント決算、市場シェア統計
+  - slot_id: MI_ENT_EDGE
+    label: 競争優位・脆弱性と戦略動向
+    stop_when: 優位性の源泉、弱点、投資・提携・撤退などの戦略動向が確認できた時点。
+    questions:
+    - id_suffix: edge_moves
+      label: 競争優位・弱点と最近の戦略動向
+      question: 選ばれる理由・切替コスト上の強みと構造的な弱点は何か、直近の投資や戦略変更はどう動いているか。
+      purpose: 今後のシェア変動と競争ルールの変化を見積もる。
+      request: 中期経営計画、決算説明資料、適時開示、顧客評価記録
+  supporting:
+  - slot_id: MI_SUP_ROLE
+    label: 位置づけと主要セグメントとの関係
+    stop_when: 周辺セグメント・プレイヤーの役割と中核領域との接点が確認できた時点。
+    questions:
+    - id_suffix: sup_role
+      label: 市場での役割と中核領域との接点
+      question: この周辺セグメントまたはプレイヤーは市場でどの機能を担い、中核領域と補完・競合のどちらにあるか。
+      purpose: 隣接領域からの侵食や協業構造を把握する。
+      request: 業界地図、事業概要、提携・参入開示
+  - slot_id: MI_SUP_SCALE
+    label: 規模感と構造変化への影響
+    stop_when: 規模感と産業全体への影響経路が確認できた時点。
+    questions:
+    - id_suffix: sup_scale
+      label: 規模水準と市場変化への波及
+      question: 現在の規模・成長性はどの水準にあり、中核市場の価格や需要にどのような影響を与えるか。
+      purpose: 周辺領域の動向が中核市場へ与える波及度を見極める。
+      request: 関連統計、企業開示数値
+  minor:
+  - slot_id: MI_MIN_OVERVIEW
+    label: 概要・区分と影響の軽微さ
+    stop_when: 対象の概要・位置づけ・現時点の影響規模が確認できた時点。
+    questions:
+    - id_suffix: min_overview
+      label: 概要・帰属領域と現時点の規模感
+      question: この小規模セグメントまたはニッチプレイヤーの概要と、現時点で市場全体に与える影響規模はどの程度か。
+      purpose: ニッチ領域の存在を記録しつつ将来の破壊的変化の芽を見逃さない。
+      request: 業界一覧、企業概要、関連ニュース・公表資料

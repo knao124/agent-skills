@@ -1,5 +1,7 @@
 # 事実確認用の調査設計
 
+> **v2.0 標準ワークフロー（現行の正本手順）**: 新規案件は `schema_version: '2.0'` の公開スキーマ（`input.yaml` / `output.yaml`）と宣言的ドメインパック（`assets/packs/`）を使う。`mode: 設計` は `scripts/compose_design.py input.yaml design/output.yaml --entities entities.yaml --outline design/outline.md` で生成し、`core` 主体はコンテナ枝＋観点別葉枝、`supporting` / `minor` 主体はエンティティ自体をコンパクトな葉枝として設計する。実査（`mode: 実査`）では `design_ref` で設計成果物を参照し、`scripts/validate.py --check-files` で設計→実査の系譜・`scope_decisions`・G1〜G7 を機械検証する。詳細は [パックと機械ゲート](packs-and-gates.md) を参照。以下の `facts.yaml` / `research_tree.yaml` / `research_register.py` の記述は設計思想および旧 v1.0 案件向けの参考手順として残している。
+
 調査のゴールは、資料を初めから読んだ人が「確認できたこと、まだ分からないこと、次に何を調べればどの判断が変わるか」を説明できる状態。調査対象に応じて分野を選ぶ。売買や投資を伴わない調査でも使える。
 
 ## 台帳の収集とツリーの設計を分担する

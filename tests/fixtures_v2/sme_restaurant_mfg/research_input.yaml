@@ -1,0 +1,34 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_SME_D1
+data:
+  subject: みずほ食品工業
+  purpose: 工場製造と直営飲食店舗の双方の採算構造と原材料・人件費の影響を整理する。
+  as_of: '2026-03-31'
+  scope: 2024年3月期から2026年3月期
+  mode: 設計
+  web: false
+  domain_pack: corporate
+  overlays:
+    - bm/manufacturing
+    - bm/restaurant
+  entities_seed:
+    - id: ENT_FACTORY
+      name: 第一工場製造部門
+      kind: business
+      parent_entity_id: null
+      segment: 食品製造事業
+      tier: core
+      tier_reason: 売上の過半を占めるセントラル製造拠点。
+      overlay: bm/manufacturing
+    - id: ENT_STORES
+      name: 直営店舗部門
+      kind: business
+      parent_entity_id: null
+      segment: 外食店舗事業
+      tier: supporting
+      tier_reason: ブランド発信と直接販売を担う直営12店舗。
+      overlay: bm/restaurant

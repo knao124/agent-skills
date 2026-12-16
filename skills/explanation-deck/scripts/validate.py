@@ -48,8 +48,12 @@ def domain(a, d, files, done):
                 "WITHDRAWN",
                 "撤回した主張が本文にあります",
             )
-        check_fk(p["claim_ids"], cs, p["page"])
         check_visual(p["visual"], look)
+        if p["role"] == "表紙":
+            need(p["page"] == 1, "ORDER", "表紙は1ページ目のみ指定できます")
+            need(not p.get("claim_ids"), "CLAIM", "表紙に claim_ids は指定できません")
+            continue
+        check_fk(p["claim_ids"], cs, p["page"])
         need(len(p["claim_ids"]) == 1, "CLAIM", "1枚1主張")
         need(
             set(p["visual"].get("series", [])) <= set(cs[p["claim_ids"][0]]["fact_ids"]),

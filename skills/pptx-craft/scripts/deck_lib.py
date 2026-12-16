@@ -191,7 +191,7 @@ def detail(slide, page, evidence, assets, top=1.62):
                 ),
                 top,
                 4.8,
-                page["title"],
+                v.get("title") or page["title"],
             )
         else:
             draw = charts.render_line_chart if v["type"] == "折れ線" else charts.render_bar_chart
@@ -201,7 +201,7 @@ def detail(slide, page, evidence, assets, top=1.62):
                 top,
                 width,
                 6.32 - top,
-                rows[0]["metric"] if rows else page.get("chart_title", "比較対象と実績"),
+                v.get("title") or page.get("chart_title") or (rows[0]["metric"] if rows else "比較対象と実績"),
                 labels,
                 values,
                 unit,
@@ -220,6 +220,63 @@ def detail(slide, page, evidence, assets, top=1.62):
             box(slide, 0.55, y + 0.13, 12.2, 0.54, line, 17, True if j == 0 else False)
     elif page["bullets"]:
         box(slide, 0.55, top - 0.42, 12.2, 0.34, "　".join(page["bullets"]), 12)
+
+
+def cover(slide, page, b, meta_line=""):
+    """Clean executive cover / orientation slide (role='表紙') with zero AI-slop ornaments."""
+    bg = slide.background
+    bg.fill.solid()
+    bg.fill.fore_color.rgb = prim.rgb(prim.WHITE)
+    prim.add_hline(slide, 0.55, 0.52, 12.22, color_hex=prim.BLUE, thickness_pt=2.0)
+    kicker = "　".join(x for x in (notice(b), meta_line) if x)
+    if kicker:
+        box(slide, 0.55, 0.64, 12.20, 0.30, kicker, 10, True, prim.TEXT_MUTED)
+    title_txt = page["title"]
+    t_pt = prim.fit_pt(title_txt, 12.20, 26, True, min_pt=16)
+    prim.add_textbox(
+        slide,
+        0.55,
+        1.10,
+        12.20,
+        0.90,
+        [{"runs": [(title_txt, t_pt, True, prim.NAVY)], "align": PP_ALIGN.LEFT}],
+        word_wrap=True,
+    )
+    cur_y = 2.08
+    if page.get("subtitle"):
+        box(slide, 0.55, cur_y, 12.20, 0.36, page["subtitle"], 13, False, prim.SLATE_DARK)
+        cur_y += 0.44
+    prim.add_hline(slide, 0.55, cur_y, 12.22, color_hex=prim.BORDER, thickness_pt=0.9)
+    cur_y += 0.22
+    msg = page["message"]
+    m_pt = prim.fit_pt(msg, 12.20, 15, True, min_pt=11)
+    prim.add_textbox(
+        slide,
+        0.55,
+        cur_y,
+        12.20,
+        0.68,
+        [{"runs": [(msg, m_pt, True, prim.BLUE)], "align": PP_ALIGN.LEFT}],
+        word_wrap=True,
+    )
+    cur_y += 0.80
+    bullets = page.get("bullets", [])
+    if bullets:
+        avail_h = max(1.2, 6.20 - cur_y)
+        step = min(0.56, avail_h / max(len(bullets), 1))
+        for j, line in enumerate(bullets):
+            y = cur_y + j * step
+            b_pt = prim.fit_pt("・" + line, 12.00, 12, False, min_pt=9.5)
+            prim.add_textbox(
+                slide,
+                0.65,
+                y,
+                12.00,
+                step,
+                [{"runs": [("・" + line, b_pt, False, prim.TEXT_MAIN)], "align": PP_ALIGN.LEFT}],
+                word_wrap=True,
+            )
+    footer(slide, page, b, page.get("as_of") or "")
 
 
 def standard(slide, page, evidence, assets, b, heading):

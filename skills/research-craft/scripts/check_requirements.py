@@ -43,7 +43,7 @@ def check(old, new, root):
                     errors.append(f"{key} 維持項目の変更 {field}")
         if row.get("status") not in ("確認済", "例で確認", "一部", "不足", "未検証"):
             errors.append(f"{key} 検証区分")
-        if isinstance(row.get("evidence"), str):
+        if isinstance(row.get("evidence"), str) and row.get("status") != "未検証":
             path = local(root, row["evidence"])
             if not path.is_file() or not path.stat().st_size:
                 errors.append(f"{key} 確認資料がない")

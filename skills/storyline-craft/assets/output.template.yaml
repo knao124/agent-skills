@@ -1,6 +1,6 @@
 # 未記入のひな形。nullは選択や記入が必要な欄。ルート分類のparent_idだけはnullのままにできる。
 # 例の配列要素は必要数に合わせて増減し、条件付き必須項目は型定義と記入例で確認する。
-schema_version: '1.0'
+schema_version: '2.0'
 kind: story.output
 example: false
 id: null

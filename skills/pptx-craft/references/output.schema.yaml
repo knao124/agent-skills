@@ -1,5 +1,5 @@
 $schema: https://json-schema.org/draft/2020-12/schema
-title: slides.output v1.0
+title: slides.output v2.0
 type: object
 additionalProperties: false
 required:
@@ -17,7 +17,9 @@ required:
 - remaining
 properties:
   schema_version:
-    const: '1.0'
+    enum:
+    - '1.0'
+    - '2.0'
   kind:
     const: slides.output
   example:
@@ -286,6 +288,9 @@ $defs:
         - 文章
         - 複合
       reason:
+        type: string
+        pattern: \S
+      title:
         type: string
         pattern: \S
       series:

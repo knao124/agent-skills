@@ -13,19 +13,24 @@ from contract import (
     check_evidence,
     check_story,
     check_visual,
+    effective_pack,
     index,
     local,
     need,
     protected,
     read,
+    verify_design_lineage,
     verify_files,
     verify_gaps,
 )
 
 
 def impact(project, changes):
-    affected = set(changes)
     runs = project["data"]["runs"]
+    known = {r["id"] for r in runs}
+    unknown = [c for c in changes if c not in known]
+    need(not unknown, "FK", f"存在しない --changed ランIDが指定されています: {unknown}")
+    affected = set(changes)
     for _ in runs:
         for r in runs:
             if affected.intersection(u["id"] for u in r["uses"]):
@@ -45,16 +50,29 @@ def verify_runs(request, project, root, check_files):
         errors = check(old, read(revised), revised.parent)
         need(not errors, "REQUIREMENTS", " / ".join(errors))
     runs = index(d["runs"])
-    inputs, outputs, latest = {}, {}, {}
+    inputs, outputs, input_envs, output_envs, latest = {}, {}, {}, {}, {}
+
+    def run_lane(run_key):
+        r_obj = runs[run_key]
+        if r_obj["kind"] == "research" and inputs.get(run_key, {}).get("mode") == "設計":
+            return "research:design", ""
+        return lane(r_obj)
     pending = []
     attachments = {}
     for key, r in runs.items():
         base = local(root, r["directory"])
         i = read(local(base, "input.yaml"))
         o = read(local(base, "output.yaml"))
+        input_envs[key] = i
+        output_envs[key] = o
         kind = r["kind"]
         attachments[key] = o["files"]
         need(i["kind"] == kind + ".input" and o["kind"] == kind + ".output", "KIND", key)
+        need(
+            i["schema_version"] == o["schema_version"],
+            "VERSION",
+            f"{key} の入出力 schema_version が一致しません",
+        )
         for field in ("id", "revision"):
             need(
                 i[field] == r["input_" + field] == o["input_" + field]
@@ -88,24 +106,54 @@ def verify_runs(request, project, root, check_files):
             "CHECK",
             key,
         )
-        previous = latest.get(lane(r))
+        previous = latest.get(run_lane(key))
         if previous:
             before = runs[previous]["output_revision"]
             after = r["output_revision"]
             if all(re.fullmatch(r"r\d+", v) for v in (before, after)):
                 need(int(after[1:]) > int(before[1:]), "STALE", key)
-        latest[lane(r)] = key
+        latest[run_lane(key)] = key
         evidence = out if kind == "research" else src.get("evidence") or out.get("evidence")
-        look = check_evidence(evidence) if evidence else None
+        ev_ver = o["schema_version"] if kind == "research" else i["schema_version"]
+        look = check_evidence(evidence, schema_version=ev_ver) if evidence else None
         if kind in ("research", "story"):
             need(out["revision"] == o["revision"], "VERSION", key)
         if kind == "research":
-            need(src["as_of"] == out["as_of"] and src["analysis"] == out["analysis"], "SCOPE", key)
+            need(
+                src["as_of"] == out["as_of"] and effective_pack(src) == effective_pack(out),
+                "SCOPE",
+                key,
+            )
+            if src.get("analysis") is not None and out.get("analysis") is not None:
+                need(src["analysis"] == out["analysis"], "SCOPE", key)
+            if o["schema_version"] == "2.0" and src.get("mode") == "実査":
+                need(
+                    bool(src.get("design_ref"))
+                    and bool(out.get("design_ref"))
+                    and src.get("design_ref") == out.get("design_ref"),
+                    "DESIGN_REF",
+                    f"{key} の v2.0 実査には入出力一致の design_ref が必要です",
+                )
+                need(
+                    bool(r.get("design_run_id")),
+                    "DESIGN_REF",
+                    f"{key} の v2.0 実査ランには design_run_id が必要です",
+                )
             if previous and src.get("mode") != "掲載先更新":
                 need(src.get("prior") == outputs[previous], "PRIOR", key)
-            verify_gaps(src.get("gaps", []), look[3])
+            verify_gaps(
+                src.get("gaps", []),
+                look[3],
+                out.get("scope_decisions", ()),
+                out.get("tree_changes", ()),
+            )
             if a["extra_research"] or src.get("prior"):
-                verify_gaps(pending, look[3])
+                verify_gaps(
+                    pending,
+                    look[3],
+                    out.get("scope_decisions", ()),
+                    out.get("tree_changes", ()),
+                )
             pending.clear()
             for link in src.get("page_links", []):
                 need(
@@ -131,6 +179,21 @@ def verify_runs(request, project, root, check_files):
                 key,
             )
             claims = check_story(story, evidence)
+            if kind == "explanation":
+                for p in out["pages"]:
+                    if p.get("role") == "表紙":
+                        need(p["page"] == 1, "ORDER", f"{key}: 表紙は1ページ目のみ指定できます")
+                        need(
+                            not p.get("claim_ids"),
+                            "CLAIM",
+                            f"{key}: 表紙に claim_ids は指定できません",
+                        )
+                    else:
+                        need(
+                            len(p.get("claim_ids", [])) == 1,
+                            "CLAIM",
+                            f"{key}: p.{p['page']} は1枚1主張である必要があります",
+                        )
             if kind == "explanation" and src["stage"] == "本編":
                 need(
                     not out["issues"]
@@ -141,13 +204,64 @@ def verify_runs(request, project, root, check_files):
                 from itertools import groupby
 
                 need(
-                    [k for k, _ in groupby(k for p in out["pages"] for k in p["claim_ids"])]
+                    [
+                        k
+                        for k, _ in groupby(
+                            k for p in out["pages"] for k in p.get("claim_ids", ())
+                        )
+                    ]
                     == story["order"],
                     "ORDER",
                     key,
                 )
+    checked_design_runs: set[str] = set()
     for key, r in runs.items():
         src = inputs[key]
+        if r.get("design_run_id"):
+            did = r["design_run_id"]
+            need(did in runs, "DESIGN_REF", f"{key} の design_run_id {did} が存在しません")
+            design_run = runs[did]
+            need(
+                design_run["kind"] == "research" and inputs[did].get("mode") == "設計",
+                "DESIGN_REF",
+                f"{key} の design_run_id {did} は mode=設計 の research ランである必要があります",
+            )
+            ref = src.get("design_ref")
+            valid_refs = {
+                design_run["output_id"],
+                design_run["directory"],
+                f"{design_run['directory']}/output.yaml",
+                f"../{design_run['directory']}/output.yaml",
+                f"{design_run['directory']}/design.yaml",
+                f"../{design_run['directory']}/design.yaml",
+            }
+            need(
+                bool(ref) and ref in valid_refs,
+                "DESIGN_REF",
+                f"{key} の design_ref ({ref}) が設計ラン {did} と一致しません",
+            )
+            if did not in checked_design_runs:
+                checked_design_runs.add(did)
+                design_out = outputs[did]
+                need(bool(design_out), "DESIGN_REF", f"設計ラン {did} に data がありません")
+                check_evidence(design_out, schema_version=output_envs[did]["schema_version"])
+                need(
+                    all(q["coverage"] == "未調査" for q in design_out["questions"]),
+                    "DESIGN",
+                    f"設計ラン {did} には未調査の問いのみ置けます",
+                )
+            if (
+                outputs[key]
+                and output_envs[key].get("schema_version") == "2.0"
+                and src.get("mode") == "実査"
+            ):
+                verify_design_lineage(
+                    src,
+                    outputs[key],
+                    outputs[did],
+                    base=local(root, r["directory"]),
+                    design_dir=local(root, design_run["directory"]),
+                )
         for field, kind in [("evidence", "research"), ("story", "story")]:
             deps = [u["id"] for u in r["uses"] if runs[u["id"]]["kind"] == kind]
             if deps or (
@@ -166,7 +280,7 @@ def verify_runs(request, project, root, check_files):
                     if t["kind"] == "understanding"
                     and t["output_revision"] == link["revision"]
                     and t["state"] == "完了"
-                    and (key != latest[lane(r)] or k == latest.get(lane(t)))
+                    and (key != latest.get(run_lane(key)) or k == latest.get(run_lane(k)))
                     and inputs[k].get("evidence") == outputs[key]
                 ]
                 linked = [
@@ -209,12 +323,28 @@ def verify_runs(request, project, root, check_files):
         if key in seen:
             continue
         seen.add(key)
-        need(key == latest.get(lane(runs[key])), "STALE", key)
+        need(key == latest.get(run_lane(key)), "STALE", key)
+        did = runs[key].get("design_run_id")
+        if did and project["state"] == "完了":
+            need(
+                runs[did]["review"] == "確認済" and runs[did]["state"] == "完了",
+                "DESIGN_REF",
+                f"{key} が参照する設計ラン {did} が完了・確認済のまま納品されていません",
+            )
+        if did and run_lane(did) in latest:
+            need(
+                did == latest.get(run_lane(did)),
+                "STALE",
+                f"{key} が参照する設計ラン {did} は最新の設計ランではありません",
+            )
         stack.extend(u["id"] for u in runs[key]["uses"])
     for key, r in runs.items():
-        if r["review"] == "確認済" and latest.get(lane(r)) == key:
+        if r["review"] == "確認済" and latest.get(run_lane(key)) == key:
             for u in r["uses"]:
-                need(latest.get(lane(runs[u["id"]])) == u["id"], "STALE", key)
+                need(latest.get(run_lane(u["id"])) == u["id"], "STALE", key)
+            did = r.get("design_run_id")
+            if did and run_lane(did) in latest:
+                need(latest.get(run_lane(did)) == did, "STALE", key)
 
 
 if __name__ == "__main__":

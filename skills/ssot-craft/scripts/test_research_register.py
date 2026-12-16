@@ -294,7 +294,7 @@ branches:
         branches = [b for s in reg["sections"] for b in s["branches"]]
         self.assertEqual(len(reg["sections"]), 9)
         self.assertEqual({b["coverage"] for b in branches}, {"未調査"})
-        self.assertEqual(sum(len(b["checks"]) for b in branches if "checks" in b), 24)
+        self.assertEqual(sum(len(b["checks"]) for b in branches if "checks" in b), 22)
         with self.assertRaises(ValueError):
             init(self.p, template, "架空会社", "2026-01-01", ["sms", "sms"])
 

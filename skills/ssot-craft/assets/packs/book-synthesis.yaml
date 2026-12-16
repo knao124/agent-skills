@@ -1,0 +1,151 @@
+kind: domain_pack
+id: book-synthesis
+title: 書籍・論文ロジックツリー統合
+version: '2.0'
+legacy_analysis: 一般
+strict_trees: false
+trees:
+- name: 全体体系・入口定義
+  role: orientation_and_whole
+  split_type: aspect_parallel
+  split_axis: 入口定義と全体地図の観点
+- name: 主張ロジック・仕組み
+  role: entity_decomposition
+  split_type: entity_instance
+  split_axis: 中核フレームワーク・概念・章立て単位
+- name: 実例・反証・適用限界
+  role: exceptions_and_events
+  split_type: aspect_parallel
+  split_axis: 事例検証・前提条件・反証・適用限界の観点
+tier_floors:
+  core: 3
+  supporting: 2
+  minor: 1
+mandatory_backbone_slots:
+- BK0_ENTRY_TERMS
+- BK1_WHOLE_MAP
+- BK2_THESIS_TREE
+- BK3_CASES_AND_LIMITS
+slots:
+- slot_id: BK0_ENTRY_TERMS
+  tree: 全体体系・入口定義
+  parent_slot: null
+  label: 入口定義と本書が対象とする問題
+  stop_when: そもそも何を扱い何を対象外とするか、主要用語の定義が本文根拠付きで確定した時点。
+  questions:
+  - id_suffix: entry_terms
+    label: 入口定義（そもそも対象概念とは何か）
+    question: 本書・論文が扱う中核概念とはそもそも何か、著者独自の定義と一般用法との差は何か。
+    purpose: 用語の意味ずれによる誤読を防ぎ、議論の出発点を揃える。
+    request: 序章・定義節・用語集の該当箇所
+  - id_suffix: problem_scope
+    label: 解こうとしている課題と対象範囲
+    question: 著者が解決しようとしている中心課題と、本書が対象とする範囲・対象外の境界は何か。
+    purpose: 著者の問題設定と主張の射程を明確にする。
+    request: はじめに・問題提起節・結論章
+- slot_id: BK1_WHOLE_MAP
+  tree: 全体体系・入口定義
+  parent_slot: null
+  label: 全体地図と単純例による骨格把握
+  stop_when: 全体の章・概念のつながりと最小の具体例1つで骨格を説明できる状態になった時点。
+  questions:
+  - id_suffix: whole_map
+    label: 全体構成と章・概念の相互関係
+    question: 各章・各概念は全体の中でどの役割を担い、どの順序で最上位主張へつながるか。
+    purpose: 細部の暗記ではなく全体の論理骨格を俯瞰できるようにする。
+    request: 目次、各章導入・まとめ、全体図解
+  - id_suffix: minimal_example
+    label: 骨格を説明する最小の単純例
+    question: 本書の中心メカニズムを最も単純に表す代表例は何か、入力から結果までどう動くか。
+    purpose: 抽象理論を具体的な1ケースで直感的に検証できるようにする。
+    request: 本文中の基本事例・演習例・導入ケース
+- slot_id: BK2_THESIS_TREE
+  tree: 主張ロジック・仕組み
+  parent_slot: null
+  label: 最上位主張と支持ロジック・手順
+  stop_when: 最上位主張を支える論理構造・手順・公式が本文の根拠箇所と対応づいた時点。
+  questions:
+  - id_suffix: core_thesis
+    label: 最上位主張と支持根拠の階層
+    question: 本書の最上位主張は何か、それを支える主要な根拠・因果ステップはどう組み立てられているか。
+    purpose: 意見・結論と、それを支える論証・根拠を分離して整理する。
+    request: 中核章の主張記述、図表、実証・引用箇所
+  - id_suffix: method_formula
+    label: 手順・公式・判断基準の仕組み
+    question: 著者が提示する具体的な手順・公式・フレームワークはどの条件でどう適用するか。
+    purpose: 実践や再検証に使える形で手順と入力条件を明確化する。
+    request: 手法解説節、チェックリスト、数式・アルゴリズム記述
+- slot_id: BK3_CASES_AND_LIMITS
+  tree: 実例・反証・適用限界
+  parent_slot: null
+  label: 本文事例・前提条件・反証と適用限界
+  stop_when: 本文事例の妥当性、成立前提、反証・例外、および原典に戻るべき残差が整理できた時点。
+  questions:
+  - id_suffix: cases_evidence
+    label: 本文事例と実証根拠の検証
+    question: 著者が挙げる事例やデータは主張をどこまで裏付けており、一般化できない固有条件はあるか。
+    purpose: 説得力のある事例と逸話レベルの例証を区別する。
+    request: ケーススタディ節、参考文献、データ表
+  - id_suffix: limits_residual
+    label: 前提条件・反証・適用限界と原典残差
+    question: この主張が成立しない前提条件・反証・適用限界は何か、また要約では落ちるため原典に戻るべき箇所はどこか。
+    purpose: 過度な一般化を防ぎ、実務適用時の注意点と再読ポイントを明示する。
+    request: 限界・反論への言及箇所、注釈、付録、外部批判文献
+entity_templates:
+  core:
+  - slot_id: BK_ENT_DEF
+    label: 概念・フレームワークの定義と役割
+    stop_when: 当該概念の定義と全体体系内での役割が原典箇所付きで確定した時点。
+    questions:
+    - id_suffix: concept_def
+      label: 概念の定義と全体における役割
+      question: この概念・フレームワークはどう定義され、最上位主張の中でどの役割を担うか。
+      purpose: 他の概念との境界と接続関係を明確にする。
+      request: 当該章の定義記述と導入節
+  - slot_id: BK_ENT_MECH
+    label: 内部構造・手順・具体例
+    stop_when: 内部の因果関係・手順・具体例が再現可能な粒度で整理できた時点。
+    questions:
+    - id_suffix: concept_mech
+      label: 仕組み・手順と代表事例
+      question: この概念はどの要素や手順で構成され、本文中の具体例ではどう機能しているか。
+      purpose: 抽象概念を具体的な動作と手順へ落とし込む。
+      request: 当該章の本論・図表・事例記述
+  - slot_id: BK_ENT_LIMIT
+    label: 成立条件・例外・反証
+    stop_when: 適用前提と破綻条件・例外が確認できた時点。
+    questions:
+    - id_suffix: concept_limit
+      label: 成立前提・適用限界と反証
+      question: この概念が機能する前提条件と、適用できない例外・反証は何か。
+      purpose: 誤用を防ぎ、他の枠組みとの使い分けを明確にする。
+      request: 当該章の注意点・例外解説・注記
+  supporting:
+  - slot_id: BK_SUP_ROLE
+    label: 概念の定義と接続先
+    stop_when: 補助概念の定義と主要概念との接続が確定した時点。
+    questions:
+    - id_suffix: sup_role
+      label: 定義と主要概念への接続
+      question: この補助概念の定義は何か、どの中核概念を補完・制約しているか。
+      purpose: 補助概念が全体ロジックに与える役割を押さえる。
+      request: 該当節の定義・参照箇所
+  - slot_id: BK_SUP_USAGE
+    label: 用例と留意点
+    stop_when: 具体的な使われ方と注意点が確認できた時点。
+    questions:
+    - id_suffix: sup_usage
+      label: 具体的な用例と適用上の留意点
+      question: 本文中でどのように使われており、適用時に注意すべき前提は何か。
+      purpose: 補助概念の過不足ない理解を担保する。
+      request: 該当節の事例・注釈
+  minor:
+  - slot_id: BK_MIN_NOTE
+    label: 用語の位置づけと原典参照先
+    stop_when: 用語の簡潔な位置づけと原典の参照位置が記録できた時点。
+    questions:
+    - id_suffix: min_note
+      label: 概要と原典での登場位置
+      question: この補足概念の概要は何か、必要に応じて原典のどこを参照すればよいか。
+      purpose: 細部概念の抜け漏れを防ぎつつ原典への追跡性を維持する。
+      request: 索引・該当ページ・注記

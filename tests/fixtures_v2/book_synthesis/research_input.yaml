@@ -1,0 +1,27 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_BOOK_D1
+data:
+  subject: 架空経営書『現場主導の利益設計』
+  purpose: 著者の中心主張、実践手順、事例の前提条件と適用限界をロジックツリーで整理する。
+  as_of: '2026-03-31'
+  scope: 初版全章（第1章〜第6章）
+  mode: 設計
+  web: false
+  domain_pack: book-synthesis
+  entities_seed:
+    - id: ENT_CH1
+      name: 利益責任の単位設計
+      kind: framework
+      parent_entity_id: null
+      tier: core
+      tier_reason: 本書全体の中核を成す部門別採算管理フレームワーク。
+    - id: ENT_CH2
+      name: 現場指標の週次管理
+      kind: framework
+      parent_entity_id: null
+      tier: supporting
+      tier_reason: 現場の行動変化へつなげる週次レビュー手順。

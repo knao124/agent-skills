@@ -1,0 +1,27 @@
+schema_version: '2.0'
+example: false
+revision: r1
+access: 社内
+kind: research.input
+id: IN_MKT_D1
+data:
+  subject: 国内業務用冷蔵物流市場
+  purpose: 市場規模、バリューチェーンの付加価値配分、規制・設備投資動向を整理する。
+  as_of: '2026-03-31'
+  scope: 2023年から2026年の国内市場
+  mode: 設計
+  web: false
+  domain_pack: market-industry
+  entities_seed:
+    - id: ENT_COLD_WAREHOUSE
+      name: 低温倉庫事業者
+      kind: player
+      parent_entity_id: null
+      tier: core
+      tier_reason: 設備稼働率と電力コストが業界採算を左右する中核レイヤー。
+    - id: ENT_LAST_MILE
+      name: 低温配送事業者
+      kind: player
+      parent_entity_id: null
+      tier: supporting
+      tier_reason: 配送効率と人件費上昇の影響を直接受ける輸送レイヤー。

@@ -1,0 +1,76 @@
+kind: domain_overlay
+id: bm/sms
+title: SMS配信ビジネスモデル
+applies_to:
+- corporate
+revenue_formula: 課金通数 × 値引き後の従量単価 ＋ 固定料金（配信通数と課金通数を分離）
+operations:
+- op: specializes
+  target_slot: B_REVENUE_MARGIN
+  slot_id: BM_SMS_UNIT_ECON
+  label: 課金通数・単価・接続原価と通当たり粗利
+  split_type: formula
+  split_axis: 売上式（通数・単価・固定料）と接続原価・基盤費用の構成要素
+  boundary_rule:
+    unit: 配信経路・用途別の月次実績
+    split_example: 送信数・到達数・課金通数、従量単価・固定料、経路別接続原価を分解して照合する
+    keep_example: 同一契約条件内の個別顧客サンプルを総数分解の枠組みに混ぜない
+  stop_when: 課金通数・単価・接続原価から事業粗利と通当たり粗利へ一致確認できた時点。
+  questions:
+  - id_suffix: billable_volume
+    label: 送信・到達・課金通数の差異
+    question: 送信、到達、課金の通数差のうち、分割課金や再送、未達による差は何通か。
+    purpose: 請求できない配信を除き、売上に対応する数量を特定する。
+    request: 送信ログと請求明細
+  - id_suffix: usage_mix
+    label: 配信経路・用途別の通数構成
+    question: 期間・発信地・着信地・集計会社別に、主な用途ごとの通数は何通か。重複用途や不明分をどう扱えば総数に戻るか。
+    purpose: 認証需要の変化が影響する通数を把握する。
+    request: 配信経路と用途別の実通数、用途コード表、構成比の分母
+  - id_suffix: customer_bridge
+    label: 顧客別の通数増減（継続・新規・解約）
+    question: 継続先の増減、新規・再開、解約を足すと総通数に戻るか。
+    purpose: 既存顧客の利用増と顧客の入れ替わりを分ける。
+    request: 顧客別の月次通数
+  - id_suffix: unit_price_fixed
+    label: 従量単価と固定料金の分解
+    question: 値引き後の従量収入と月額固定料金はそれぞれいくらか。
+    purpose: 値引きや固定料金による平均単価の変動を分ける。
+    request: 料金表、請求明細
+  - id_suffix: interconnect_cost
+    label: 接続先別の仕入単価と配信基盤原価
+    question: 接続先ごとに課金単位と仕入額はどう異なり、配信基盤費のうち通数連動費はいくらか。
+    purpose: 経路ごとの仕入単価と販売単価を対応させ、限界費用を特定する。
+    request: 接続契約と精算書、費目別原価表
+  - id_suffix: gp_per_message
+    label: 通当たり粗利の推移
+    question: 同じ期間・経路・法人範囲の配信粗利を対応する課金通数で割るといくらか。
+    purpose: 配信量の増加と粗利の増加を同一範囲で比べる。
+    request: サービス別粗利と課金通数
+- op: adds
+  parent_slot: B_MARKET_COMP
+  slot_id: BM_SMS_ALT_CHANNELS
+  label: 認証代替手段・品質と接続先切替
+  stop_when: 代替認証・他チャネル併用・到達品質・切替日数の実態が確認できた時点。
+  questions:
+  - id_suffix: auth_substitution
+    label: 認証手段変更後の残存通数と他手段からの切替
+    question: 認証手段の変更後も登録・復旧・再送を含めSMSは何通残り、他配信手段からSMSへ切り替えた通数は何通か。
+    purpose: 認証代替による減少とフォールバック需要の増加を分けて把握する。
+    request: 認証経路別ログ、到達記録と再送ログ
+  - id_suffix: quality_switching
+    label: 到達率・遅延・複数社併用と切替日数
+    question: 同一送信条件での到達率・所要時間は競合とどう異なり、接続先変更の所要日数と複数社配分はどうなっているか。
+    purpose: 価格差に見合う品質差と顧客の切替容易性を検証する。
+    request: 比較試験の記録、移行記録と発注比率
+- op: adds
+  parent_slot: B_SUPPLY_CAPITAL
+  slot_id: BM_SMS_OPS_OUTAGE
+  label: 配信基盤の稼働・障害影響
+  stop_when: 停止時間と未達通数・再発防止の記録が確認できた時点。
+  questions:
+  - id_suffix: outage_impact
+    label: 配信停止時間と未達通数
+    question: 配信基盤の障害で何分停止し、何通が未達になったか。
+    purpose: 配信停止の頻度と影響を受けた通数・顧客への影響を確かめる。
+    request: 障害報告と配信ログ

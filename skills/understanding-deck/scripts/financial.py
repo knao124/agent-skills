@@ -4,7 +4,20 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
-from contract import check_fk, need
+from contract import check_fk, effective_pack, need
+
+FINANCIAL_VISUAL_TYPES = frozenset({"通期PL", "上期費用構成", "部門利益増減"})
+
+
+def should_verify_financials(evidence, data):
+    return (
+        effective_pack(evidence) == "corporate"
+        or bool(data.get("consolidations"))
+        or any(
+            p.get("visual", {}).get("type") in FINANCIAL_VISUAL_TYPES
+            for p in data.get("pages", [])
+        )
+    )
 
 
 def amount(f):

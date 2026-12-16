@@ -1,6 +1,6 @@
-# 未記入のひな形。nullは選択や記入が必要な欄。ルート分類のparent_idだけはnullのままにできる。
-# 例の配列要素は必要数に合わせて増減し、条件付き必須項目は型定義と記入例で確認する。
-schema_version: '1.0'
+# 未記入のひな形（v2.0）。nullは選択や記入が必要な欄。ルート分類のparent_idだけはnullのままにできる。
+# 配列要素は必要数に合わせて増減し、条件付き必須項目は references/output.schema.yaml と references/packs-and-gates.md で確認する。
+schema_version: '2.0'
 kind: research.output
 example: false
 id: null
@@ -18,9 +18,25 @@ remaining: []
 data:
   id: null
   revision: null
-  analysis: null
+  domain_pack: null
+  overlays: []
+  design_ref: null
   as_of: null
   scope: null
+  orientation:
+    summary: null
+    boundary: null
+    entities:
+      - id: null
+        name: null
+        kind: null
+        parent_entity_id: null
+        segment: null
+        tier: null
+        tier_reason: null
+  scope_decisions: []
+  cross_links: []
+  tree_changes: []
   sources:
     - id: null
       title: null
@@ -32,9 +48,16 @@ data:
       tree: null
       parent_id: null
       label: null
-      granularity_level: null
-      axis: null
-      grain: null
+      split_type: null
+      split_axis: null
+      boundary_rule:
+        unit: null
+        split_example: null
+        keep_example: null
+      entity_id: null
+      slot_id: null
+      origin_layer: null
+      is_container: false
       stop_when: null
   facts:
     - id: null
@@ -52,7 +75,6 @@ data:
       branch_id: null
       label: null
       question: null
-      granularity_level: null
       period: null
       purpose: null
       coverage: null
