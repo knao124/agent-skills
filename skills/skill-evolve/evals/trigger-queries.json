@@ -1,0 +1,82 @@
+[
+  {
+    "query": "このスキル、使ってみると毎回微妙に崩れるから、別の厳しいレビュアーに実案件でチェックしてもらいながら納得いく品質になるまで何周か自動で鍛えてほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "作ったスキルが別の業種の案件でもちゃんと動くか複数データで試しながら、弱点を潰してテストまで増やす改善サイクルを回して",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you iteratively improve this skill across a few real-world test cases, having a separate strict reviewer grade each round until there are no major issues left?",
+    "should_trigger": true
+  },
+  {
+    "query": "ssot-craftとunderstanding-deckを、実案件ベンチマークと独立した読み取り専用レビューの自律ループで無条件PASSまで進化させたい",
+    "should_trigger": true
+  },
+  {
+    "query": "skill-evolveを使って、対象スキルをAnchorケースから別ドメイン2案件の汎化テストまで回して機械ゲートを強化して",
+    "should_trigger": true
+  },
+  {
+    "query": "このスキルを自己採点なしで磨きたい。別セッションの敵対的レビュアーにPNG目視検査と/tmpバイパス検証をさせて、指摘をlintと回帰テストに昇格させるループを回して",
+    "should_trigger": true
+  },
+  {
+    "query": "pptx-craftの品質を上げるために、基準案件で改善→複数ドメインで汎化検証→機密スキャンしてfeatureブランチでPR作成まで一連の進化サイクルを実行して",
+    "should_trigger": true
+  },
+  {
+    "query": "Run a closed-loop skill evolution on our research and deck skills: benchmark on an anchor case, spawn a fresh read-only child evaluator each round, promote defects into mechanical gates, expand to two contrasting generalization cases, and verify the ship gate.",
+    "should_trigger": true
+  },
+  {
+    "query": "Upgrade my report-generation skill using multiple contrasting real cases and edge-case probes, and don't self-grade — delegate grading to an isolated read-only reviewer.",
+    "should_trigger": true
+  },
+  {
+    "query": "We have an anchor case and two contrasting real cases ready (read-only). Evolve the target skill iteratively until an independent evaluator grants an unconditional PASS, then render a Before/After summary.",
+    "should_trigger": true
+  },
+  {
+    "query": "直近2週間のssot-craftセッションログを振り返って、自分の詰まりと第一原理監査の発見を抽出し、改善台帳を更新して",
+    "should_trigger": false
+  },
+  {
+    "query": "過去1ヶ月のPPTX作成セッションログからダメ出しを抽出して、pptx_lint.pyに足すべきチェック候補を提案して",
+    "should_trigger": false
+  },
+  {
+    "query": "親イシュー#120の司令塔をやって。配下のサブイシューごとにスレッドを立てて並行で開発を進めてほしい",
+    "should_trigger": false
+  },
+  {
+    "query": "この設計案について別Codexに2往復相談して、セカンドオピニオンと統合判断をまとめて",
+    "should_trigger": false
+  },
+  {
+    "query": "Ask another Codex CLI instance for a 2-round design review before I start implementing this feature.",
+    "should_trigger": false
+  },
+  {
+    "query": "pptx_lint.pyの文字数カウントのオフバイワンバグを1箇所だけ直してユニットテストを通して",
+    "should_trigger": false
+  },
+  {
+    "query": "この一次資料PDFからssot-craftを使って事実台帳と論点ツリーを作成して",
+    "should_trigger": false
+  },
+  {
+    "query": "確定原稿からexplanation-deckで役員向けプレゼン資料を8枚作ってPDF出力して",
+    "should_trigger": false
+  },
+  {
+    "query": "このバックエンドAPIリポジトリのPR #42をコードレビューして、セキュリティとパフォーマンスの指摘をまとめて",
+    "should_trigger": false
+  },
+  {
+    "query": "既存のSKILL.mdの誤字を1行直して、gh skill publish --dry-runが通るかだけ確認して",
+    "should_trigger": false
+  }
+]

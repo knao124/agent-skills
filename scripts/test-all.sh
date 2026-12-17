@@ -18,10 +18,11 @@ echo "==> [4/7] Running pptx-craft unittests"
 uv run --with pyyaml --with python-pptx --with 'pymupdf>=1.24,<2' --with fonttools \
   python -m unittest discover -s skills/pptx-craft/scripts -p 'test_*.py'
 
-echo "==> [5/7] Running script selftests (pptx_lint & extract_ssot_feedback)"
+echo "==> [5/7] Running script selftests (pptx_lint, extract_ssot_feedback & evolve_ledger)"
 uv run --with pyyaml --with python-pptx --with 'pymupdf>=1.24,<2' --with fonttools \
   python skills/pptx-craft/scripts/pptx_lint.py --selftest
 python3 skills/ssot-retro/scripts/extract_ssot_feedback.py --selftest
+python3 skills/skill-evolve/scripts/evolve_ledger.py --selftest
 
 echo "==> [6/7] Validating all packs & overlays against pack.schema.yaml"
 uv run --with pyyaml --with jsonschema python -c "
@@ -61,5 +62,11 @@ if hits:
     sys.exit(1)
 print('HYGIENE OK: zero client/case or M&A buyer-bias leaks')
 "
+if ! hygiene_out="$(python3 skills/skill-evolve/scripts/evolve_ledger.py hygiene-scan --paths skills/skill-evolve --builtin-patterns 2>&1)"; then
+  echo "ERROR: skill-evolve built-in hygiene scan failed:" >&2
+  echo "$hygiene_out" >&2
+  exit 1
+fi
+echo "SKILL-EVOLVE HYGIENE OK: zero built-in pattern leaks in skills/skill-evolve"
 
 echo "ALL CHECKS PASSED"
