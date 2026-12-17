@@ -2,6 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["PyYAML>=6,<7", "jsonschema[format]>=4.20,<5", "pymupdf>=1.24,<2","python-pptx>=1.0"]
 # ///
+import re
 import sys
 from collections import defaultdict
 from functools import partial
@@ -17,6 +18,7 @@ from contract import (
     evidence_warnings,
     index,
     load_files,
+    local,
     need,
     ordered,
     protected,
@@ -27,6 +29,33 @@ from paginate import expected_reading_order
 
 
 _QUIET_LINT = False
+
+
+def _check_markdown_tables(md_text: str) -> None:
+    """Verify every Markdown pipe-table block has consistent unescaped column counts."""
+    expected_cols: int | None = None
+    in_table = False
+    for lineno, raw in enumerate(md_text.splitlines(), 1):
+        s = raw.strip()
+        if s.startswith("|"):
+            need(
+                s.endswith("|"),
+                "MARKDOWN",
+                f"understanding.md {lineno}行目のMarkdown表行が「|」で閉じていません（セル内改行未エスケープの疑い）",
+            )
+            cols = len(re.findall(r"(?<!\\)(?:\\\\)*\|", s)) - 1
+            if not in_table:
+                expected_cols = cols
+                in_table = True
+            else:
+                need(
+                    cols == expected_cols,
+                    "MARKDOWN",
+                    f"understanding.md {lineno}行目のMarkdown表列数({cols})がヘッダ({expected_cols})と一致しません",
+                )
+        else:
+            in_table = False
+            expected_cols = None
 
 
 def domain(a, d, files, done):
@@ -41,15 +70,26 @@ def domain(a, d, files, done):
         print(f"WARN  {w}", file=sys.stderr)
     pages = d["pages"]
     ordered(pages)
-    if not _QUIET_LINT:
-        from pptx_lint import headline_chart_issues, prose_number_issues
-
-        for iss in prose_number_issues(pages, facts, questions) + headline_chart_issues(pages, facts):
-            print(f"WARN  [{iss.rule}] p.{iss.slide}: {iss.message}", file=sys.stderr)
     from financial import should_verify_financials, verify_financials
 
     if should_verify_financials(e, d):
         verify_financials(d, facts)
+    from pptx_lint import editorial_text_integrity_issues, headline_chart_issues, prose_number_issues
+
+    is_v2_ev = current_schema_version() == "2.0" or any(
+        k in e for k in ("domain_pack", "orientation", "scope_decisions", "cross_links")
+    )
+    for iss in editorial_text_integrity_issues(pages, evidence=e, gaps=d.get("gaps")):
+        if iss.severity == "FAIL":
+            need(False, "TEXT_INTEGRITY", f"[{iss.rule}] p.{iss.slide}: {iss.message}")
+    for iss in prose_number_issues(pages, facts, questions, evidence=e, strict_bullets=is_v2_ev):
+        if iss.severity == "FAIL":
+            need(False, "FACT_TRACE", f"[{iss.rule}] p.{iss.slide}: {iss.message}")
+        elif not _QUIET_LINT:
+            print(f"WARN  [{iss.rule}] p.{iss.slide}: {iss.message}", file=sys.stderr)
+    if not _QUIET_LINT:
+        for iss in headline_chart_issues(pages, facts):
+            print(f"WARN  [{iss.rule}] p.{iss.slide}: {iss.message}", file=sys.stderr)
     if done or a.get("approved_pages"):
         protected(a, pages)
     if done and a["stage"] != "構成案":
@@ -93,6 +133,28 @@ def domain(a, d, files, done):
         num = p["page"]
         v = p["visual"]
         check_visual(v, look)
+        if p.get("emphasis"):
+            need(
+                p["role"] not in ("表紙", "目次"),
+                "EMPHASIS",
+                f"p.{num} 表紙・目次には emphasis を指定できません",
+            )
+            seen_em = set()
+            spans = []
+            for em in p["emphasis"]:
+                et = em["text"]
+                idx_em = p["message"].find(et)
+                need(idx_em >= 0, "EMPHASIS", f"p.{num} 強調語「{et}」が message に含まれません")
+                need(et not in seen_em, "EMPHASIS", f"p.{num} 強調語「{et}」が重複しています")
+                seen_em.add(et)
+                spans.append((idx_em, idx_em + len(et), et))
+            spans.sort(key=lambda t: (t[0], -t[1]))
+            for prev, curr in zip(spans, spans[1:]):
+                need(
+                    prev[1] <= curr[0],
+                    "EMPHASIS",
+                    f"p.{num} 強調語「{prev[2]}」と「{curr[2]}」が重なっています",
+                )
         if "source_id" in v:
             excerpts.add(v["source_id"])
         if p["role"] == "表紙":
@@ -326,7 +388,17 @@ def domain(a, d, files, done):
         )
 
 
-pair = partial(validate_pair, domain)
+def _after_files(a, b, base, check_files):
+    if not check_files or b.get("state") != "完了" or a["data"].get("stage") == "構成案":
+        return
+    for item in b.get("files", []):
+        if item.get("format") == "md":
+            md_path = local(base, item["path"])
+            if md_path.is_file():
+                _check_markdown_tables(md_path.read_text(encoding="utf-8"))
+
+
+pair = partial(validate_pair, domain, after=_after_files)
 load_pair = partial(load_files, pair)
 if __name__ == "__main__":
     cli(load_pair)

@@ -563,6 +563,13 @@ def render_pl_page1(slide, bundle: dict[str, Any], body_top: float) -> list[str]
         Inches(sum(row_heights)),
     )
     tbl = tbl_shape.table
+    from pptx.oxml.ns import qn as _qn
+    tblPr = tbl._tbl.tblPr
+    for attr in ("bandRow", "firstRow", "bandCol", "firstCol", "lastRow", "lastCol"):
+        tblPr.set(attr, "0")
+    _sid = tblPr.find(_qn("a:tableStyleId"))
+    if _sid is not None:
+        tblPr.remove(_sid)
     for ci, cw in enumerate(col_widths):
         tbl.columns[ci].width = Inches(cw)
     for ri, rh in enumerate(row_heights):
@@ -1164,6 +1171,15 @@ def _fit_label(text, width, size, bold=False, min_pt=7.6):
     return pt
 
 
+def _tone_color(tone: str | None, *, default_hex: str) -> str:
+    return {
+        "accent": prim.OXFORD_BLUE,
+        "risk": prim.BURGUNDY,
+        "muted": prim.STEEL,
+        "default": default_hex,
+    }.get(tone or "default", default_hex)
+
+
 def render_bar_chart(
     slide,
     x: float,
@@ -1174,8 +1190,12 @@ def render_bar_chart(
     labels: list[str],
     values: list[float],
     unit: str,
+    *,
+    bar_tones: list[str] | None = None,
+    reference_line: dict | None = None,
+    force_horizontal: bool = False,
 ) -> list[str]:
-    """Native PowerPoint bar chart (vertical for compact series, horizontal for many/long labels)."""
+    """Native PowerPoint bar chart with optional semantic tones and benchmark reference line."""
     _check_series(labels, values)
 
     meta = f"単位：{unit}" if unit else ""
@@ -1183,66 +1203,114 @@ def render_bar_chart(
 
     n = len(labels)
     max_lbl_w = max(prim.measure_text_in(lbl, 8.6) for lbl in labels)
-    use_horizontal = n > 6 or max_lbl_w + 0.06 > (w - 0.84) / n
+    use_horizontal = force_horizontal or n > 6 or max_lbl_w + 0.06 > (w - 0.84) / n
+    ref_val = float(reference_line["value"]) if reference_line is not None else None
+
+    # Use one consistent decimal precision across a bar series when large values mix precisions (e.g. 2dp with 0dp/1dp)
+    def _dp_count(v: float) -> int:
+        s = format(Decimal(str(v)).normalize(), "f")
+        return len(s.split(".")[1]) if "." in s else 0
+
+    dps = {_dp_count(float(v)) for v in values}
+    max_abs = max((abs(float(v)) for v in values), default=0.0)
+    uniform_1dp = len(dps) >= 2 and max_abs >= 100.0
+
+    def _fmt_bar(v: float) -> str:
+        if uniform_1dp:
+            return f"{float(v):,.1f}".replace("-", "−")
+        return fmt_generic_val(v)
 
     if use_horizontal:
-        top_y = y + 0.40
-        avail_h = max(h - 0.46, 1.40)
-        row_step = min(avail_h / n, 0.62)
-        bar_h = min(row_step * 0.48, 0.28)
+        ref_top_pad = 0.28 if reference_line is not None else 0.0
+        top_y = y + 0.38 + ref_top_pad
+        avail_h = max(h - 0.44 - ref_top_pad, 1.30)
+        row_step = min(avail_h / n, 0.92)
+        bar_h = min(row_step * 0.44, 0.34)
 
         if row_step < 0.22:
             raise ValueError("横棒の項目数が多すぎます。比較を分割してください")
-        label_w = min(max(max_lbl_w + 0.12, 1.1), w * 0.45)
-        val_w = min(1.25, w * 0.20)
-        plot_x = x + label_w + 0.10
-        plot_w = max(w - label_w - val_w - 0.20, 1.50)
+        label_w = min(max(max_lbl_w + 0.12, 1.05), w * 0.44)
+        val_w = min(1.15, w * 0.19)
+        plot_x = x + label_w + 0.08
+        plot_w = max(w - label_w - val_w - 0.16, 1.40)
 
-        max_v = max(max(values), 0.0)
-        min_v = min(min(values), 0.0)
+        all_v = list(values) + ([ref_val] if ref_val is not None else [])
+        max_v = max(max(all_v), 0.0)
+        min_v = min(min(all_v), 0.0)
         span = max_v - min_v or 1.0
         zero_x = plot_x + (abs(min_v) / span) * plot_w
 
         prim.add_connector(slide, zero_x, top_y, zero_x, top_y + row_step * n, color_hex=prim.AXIS_LINE, width_pt=0.95)
 
+        shared_lbl_pt = min(
+            _fit_label(
+                lbl,
+                label_w - 0.04,
+                9.6 if n <= 6 else 8.8,
+                bold=bool(bar_tones and i < len(bar_tones) and bar_tones[i] in ("accent", "risk")),
+                min_pt=7.6,
+            )
+            for i, lbl in enumerate(labels)
+        )
         for idx, (lbl, val) in enumerate(zip(labels, values)):
             ry = top_y + idx * row_step
             by = ry + (row_step - bar_h) / 2.0
+            tone = bar_tones[idx] if bar_tones and idx < len(bar_tones) else None
 
-            lbl_pt = _fit_label(lbl, label_w - 0.04, 9.6 if n <= 6 else 8.8, bold=False, min_pt=7.6)
             prim.add_textbox(
                 slide, x, ry, label_w, row_step,
-                [{"runs": [(lbl, lbl_pt, False, prim.NAVY)], "align": PP_ALIGN.LEFT}],
+                [{"runs": [(lbl, shared_lbl_pt, tone in ("accent", "risk"), prim.NAVY)], "align": PP_ALIGN.LEFT}],
                 vertical_anchor=MSO_ANCHOR.MIDDLE, word_wrap=False,
             )
 
             bw = (abs(val) / span) * plot_w if abs(val) > 1e-12 else 0.0
-            if val >= 0:
-                bx = zero_x
-                bcol = prim.BLUE
+            if tone is not None:
+                bcol = _tone_color(tone, default_hex=prim.NAVY)
+                vcol = prim.BURGUNDY if tone == "risk" else (prim.OXFORD_BLUE if tone == "accent" else prim.NAVY)
+            elif val >= 0:
+                bcol = prim.OXFORD_BLUE
                 vcol = prim.NAVY
             else:
-                bx = zero_x - bw
-                bcol = prim.RED
-                vcol = prim.RED
+                bcol = prim.BURGUNDY
+                vcol = prim.BURGUNDY
+            bx = zero_x if val >= 0 else zero_x - bw
             if bw > 1e-4:
                 prim.add_rect(slide, bx, by, bw, bar_h, fill_hex=bcol)
 
-            val_s = fmt_generic_val(val)
+            val_s = _fmt_bar(val)
             v_pt = _fit_label(val_s, val_w - 0.04, 9.4, bold=True, min_pt=8.0)
             prim.add_textbox(
-                slide, plot_x + plot_w + 0.08, ry, val_w, row_step,
+                slide, plot_x + plot_w + 0.06, ry, val_w, row_step,
                 [{"runs": [(val_s, v_pt, True, vcol)], "align": PP_ALIGN.RIGHT}],
                 vertical_anchor=MSO_ANCHOR.MIDDLE, word_wrap=False,
             )
+
+        if reference_line is not None and ref_val is not None:
+            rx = plot_x + ((ref_val - min_v) / span) * plot_w
+            rcol = _tone_color(reference_line.get("tone"), default_hex=prim.NAVY)
+            prim.add_connector(
+                slide, rx, top_y - 0.04, rx, top_y + row_step * n + 0.04,
+                color_hex=rcol, width_pt=1.0, dash="dash",
+            )
+            rlbl = str(reference_line["label"])
+            rw = min(plot_w * 0.78, max(1.3, prim.measure_text_in(rlbl, 8.0, bold=True) + 0.22))
+            rlx = min(max(rx - rw / 2.0, plot_x), plot_x + plot_w - rw)
+            prim.add_rect(slide, rlx, top_y - 0.28, rw, 0.22, fill_hex=prim.WHITE, line_hex=rcol, line_pt=0.75)
+            rpt = _fit_label(rlbl, rw - 0.08, 8.0, bold=True, min_pt=7.0)
+            prim.add_textbox(
+                slide, rlx, top_y - 0.28, rw, 0.22,
+                [{"runs": [(rlbl, rpt, True, rcol)], "align": PP_ALIGN.CENTER}],
+                vertical_anchor=MSO_ANCHOR.MIDDLE, word_wrap=False,
+            )
     else:
-        plot_top = y + 0.44
-        label_band_h = 0.44
-        plot_h = max(h - 0.44 - label_band_h - 0.18, 1.40)
+        plot_top = y + 0.42
+        label_band_h = 0.42
+        plot_h = max(h - 0.42 - label_band_h - 0.16, 1.35)
         plot_bot = plot_top + plot_h
 
-        max_v = max(max(values), 0.0)
-        min_v = min(min(values), 0.0)
+        all_v = list(values) + ([ref_val] if ref_val is not None else [])
+        max_v = max(max(all_v), 0.0)
+        min_v = min(min(all_v), 0.0)
         lo, hi, ticks = _nice_axis_ticks(min_v, max_v, max_ticks=5)
         axis_w = _axis_label_width(ticks, w)
         plot_x = x + axis_w
@@ -1275,27 +1343,40 @@ def render_bar_chart(
         slot_w = plot_w / n
         bar_w = min(slot_w * 0.48, 1.05)
 
+        shared_cat_pt = min(
+            _fit_label(lbl, slot_w - 0.06, 9.2, bold=False, min_pt=7.6)
+            for lbl in labels
+        )
+        bar_rects: list[tuple[float, float, float, float]] = []
         for idx, (lbl, val) in enumerate(zip(labels, values)):
             cx = plot_x + slot_w * (idx + 0.5)
             bx = cx - bar_w / 2.0
             vy = val_to_y(val)
             bh = abs(vy - zero_y)
+            tone = bar_tones[idx] if bar_tones and idx < len(bar_tones) else None
+
+            if tone is not None:
+                bcol = _tone_color(tone, default_hex=prim.NAVY)
+                vcol = prim.BURGUNDY if tone == "risk" else (prim.OXFORD_BLUE if tone == "accent" else prim.NAVY)
+            elif val >= 0:
+                bcol = prim.OXFORD_BLUE
+                vcol = prim.NAVY
+            else:
+                bcol = prim.BURGUNDY
+                vcol = prim.BURGUNDY
 
             if val >= 0:
                 by = vy
-                bcol = prim.BLUE
                 lbl_y = by - 0.25
-                vcol = prim.NAVY
             else:
                 by = zero_y
-                bcol = prim.RED
                 lbl_y = by + bh + 0.02
-                vcol = prim.RED
 
             if bh > 1e-4:
                 prim.add_rect(slide, bx, by, bar_w, bh, fill_hex=bcol)
+                bar_rects.append((bx, by, bx + bar_w, by + bh))
 
-            val_s = fmt_generic_val(val)
+            val_s = _fmt_bar(val)
             v_pt = _fit_label(val_s, slot_w - 0.04, 9.6, bold=True, min_pt=8.0)
             prim.add_textbox(
                 slide, plot_x + slot_w * idx, lbl_y, slot_w, 0.24,
@@ -1303,11 +1384,55 @@ def render_bar_chart(
                 vertical_anchor=MSO_ANCHOR.MIDDLE, word_wrap=False,
             )
 
-            cat_pt = _fit_label(lbl, slot_w - 0.06, 9.2, bold=False, min_pt=7.6)
             prim.add_textbox(
                 slide, plot_x + slot_w * idx, plot_bot + 0.04, slot_w, label_band_h,
-                [{"runs": [(lbl, cat_pt, False, prim.NAVY)], "align": PP_ALIGN.CENTER}],
+                [{"runs": [(lbl, shared_cat_pt, False, prim.NAVY)], "align": PP_ALIGN.CENTER}],
                 vertical_anchor=MSO_ANCHOR.TOP, word_wrap=False,
+            )
+
+        if reference_line is not None and ref_val is not None:
+            ry = val_to_y(ref_val)
+            rcol = _tone_color(reference_line.get("tone"), default_hex=prim.NAVY)
+            prim.add_connector(slide, plot_x, ry, plot_x + plot_w, ry, color_hex=rcol, width_pt=1.0, dash="dash")
+            rlbl = str(reference_line["label"])
+            rw = min(plot_w * 0.46, max(1.25, prim.measure_text_in(rlbl, 8.0, bold=True) + 0.20))
+            rh = 0.21
+            # Test non-colliding candidate positions (center gap between bars, right, left, above/below line)
+            cand_xs = [plot_x + (plot_w - rw) / 2.0, plot_x + plot_w - rw, plot_x + 0.04]
+            if len(bar_rects) >= 2:
+                for b_a, b_b in zip(bar_rects, bar_rects[1:]):
+                    gap_mid = (b_a[2] + b_b[0]) / 2.0 - rw / 2.0
+                    cand_xs.insert(0, min(max(gap_mid, plot_x + 0.04), plot_x + plot_w - rw))
+            cand_ys = [ry - rh - 0.08, ry + 0.08]
+
+            def _overlap_area(px: float, py: float) -> float:
+                tot_ov = 0.0
+                pad = 0.05
+                for rx0, ry0, rx1, ry1 in bar_rects:
+                    ox = max(0.0, min(px + rw, rx1 + pad) - max(px, rx0 - pad))
+                    oy = max(0.0, min(py + rh, ry1 + pad) - max(py, ry0 - pad))
+                    tot_ov += ox * oy
+                return tot_ov
+
+            best_xy = (plot_x + plot_w - rw, ry - rh - 0.08)
+            best_ov = float("inf")
+            for py in cand_ys:
+                for px in cand_xs:
+                    ov = _overlap_area(px, py)
+                    if ov < best_ov:
+                        best_ov = ov
+                        best_xy = (px, py)
+                        if ov == 0.0:
+                            break
+                if best_ov == 0.0:
+                    break
+            rlx, rly = best_xy
+            prim.add_rect(slide, rlx, rly, rw, rh, fill_hex=prim.WHITE, line_hex=rcol, line_pt=0.75)
+            rpt = _fit_label(rlbl, rw - 0.08, 8.0, bold=True, min_pt=7.0)
+            prim.add_textbox(
+                slide, rlx, rly, rw, rh,
+                [{"runs": [(rlbl, rpt, True, rcol)], "align": PP_ALIGN.CENTER}],
+                vertical_anchor=MSO_ANCHOR.MIDDLE, word_wrap=False,
             )
 
     md_lines = [

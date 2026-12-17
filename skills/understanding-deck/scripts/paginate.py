@@ -324,11 +324,12 @@ def paginate(evidence, body, related=None, *, scope="全件"):
     for key, rels in rel_map.items():
         groups[key]["related"] = rels
 
-    # P1-2 / R2-P1-7: Suppress redundant leaf TOC slides under Container Branches when:
+    # P1-2 / R1-P1-7: Suppress redundant leaf TOC slides under Container Branches when:
     # (a) leaf consists exclusively of tier_rollup=True body pages, OR
     # (b) leaf belongs to a tier="minor" entity and has <=2 body pages, OR
     # (c) leaf has <=2 body pages and no cross-links.
-    # For (a)/(b), lift any external cross-links to the parent Container's footer-strip `related`.
+    # For (a)/(b), lift external cross-links to the parent Container's footer-strip `related`
+    # ONLY when total parent `related` stays <= 4; otherwise keep the leaf TOC.
     minor_entities = {
         ent["id"]
         for ent in (evidence.get("orientation") or {}).get("entities", [])
@@ -352,14 +353,17 @@ def paginate(evidence, body, related=None, *, scope="全件"):
                 if grp["related"]:
                     parent_desc = set(branch_descendants(parent_id, children_map))
                     parent_rels = groups[parent_id]["related"]
-                    for tid in grp["related"]:
-                        if (
-                            branch_of_item.get(tid) not in parent_desc
-                            and tid not in parent_rels
-                        ):
-                            parent_rels.append(tid)
-                    grp["related"] = []
-                grp["suppress_toc"] = True
+                    new_ext = [
+                        tid
+                        for tid in grp["related"]
+                        if branch_of_item.get(tid) not in parent_desc and tid not in parent_rels
+                    ]
+                    if len(parent_rels) + len(new_ext) <= 4:
+                        parent_rels.extend(new_ext)
+                        grp["related"] = []
+                        grp["suppress_toc"] = True
+                else:
+                    grp["suppress_toc"] = True
             elif len(grp["items"]) <= 2 and not grp["related"]:
                 grp["suppress_toc"] = True
 
