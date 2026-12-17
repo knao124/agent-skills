@@ -135,7 +135,8 @@ def check_navigation(slide, pdf, targets, slide_numbers, fail):
             label = max(left, key=lambda s: s.left, default=None)
             want = flat(targets[target]["label"])
             status = targets[target]["status"]
-            if len(targets) > 7 or targets[target].get("cross_reference"):
+            has_own = any(not v.get("cross_reference") for v in targets.values())
+            if len(targets) > 7 or (has_own and targets[target].get("cross_reference")):
                 prefix = "▶" if status == "目次" else ("□" if status == "疑問" else "■")
                 want = prefix + want
             else:

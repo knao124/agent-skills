@@ -1096,6 +1096,22 @@ def build_navigation_slide(
         prim.add_textbox(slide, X1, 6.64, W1, 0.16, [{"runs": [(f"↓ 他{s_below}分野", 7.2, False, prim.TEXT_FAINT)], "align": PP_ALIGN.CENTER}], word_wrap=False)
 
     # 8. Level 2 Nodes (Branches in Current Section — Focus-Expanded Accordion)
+    inact_pts = []
+    for idx, b in enumerate(vis_branches):
+        if idx == active_b_idx:
+            continue
+        bcode, btitle, bcov = b["code"], b["title"], b["coverage"]
+        bsym, _ = COVERAGE_SYMBOL[bcov]
+        depth = b.get("depth", 0)
+        indent = ("  " * depth + "└ ") if depth > 0 else ""
+        is_cont = bool(b.get("is_container"))
+        coll_cnt = collapsed_counts.get(bcode, 0)
+        code_prefix = f"{indent}{bcode} "
+        disp_suffix = f"（{coll_cnt}枝）" if coll_cnt > 0 else ""
+        inact_pts.append(
+            prim.fit_pt(f"{bsym} {code_prefix}{btitle}{disp_suffix}", W2 - 0.20, l2_inact_pt, bold=is_cont, min_pt=8.0)
+        )
+    shared_l2_inact_pt = min(inact_pts) if inact_pts else l2_inact_pt
     for idx, b in enumerate(vis_branches):
         cy = y2_centers[idx]
         bcode, btitle, bcov = b["code"], b["title"], b["coverage"]
@@ -1110,23 +1126,23 @@ def build_navigation_slide(
                 slide, X2, cy - h2_act / 2.0, W2, h2_act,
                 fill_hex=prim.BLUE, line_hex=None, rounded=True, corner_adj=0.07, paragraphs=None,
             )
-            t_pt = prim.fit_pt(f"{code_prefix}{btitle}", W2 - 0.64, l2_act_pt, bold=True, min_pt=6.8)
-            avail_t = max(0.4, W2 - 0.64 - prim.measure_text_in(code_prefix, max(t_pt - 0.4, 6.6), bold=True))
+            t_pt = prim.fit_pt(f"{code_prefix}{btitle}", W2 - 0.64, l2_act_pt, bold=True, min_pt=8.0)
+            avail_t = max(0.4, W2 - 0.64 - prim.measure_text_in(code_prefix, max(t_pt - 0.4, 7.6), bold=True))
             disp_t = prim.truncate_to_width(btitle, avail_t, t_pt, bold=True)
             prim.add_textbox(
                 slide, X2, cy - h2_act / 2.0, W2 - 0.56, h2_act,
-                [{"runs": [(code_prefix, max(t_pt - 0.4, 6.6), True, prim.BLUE_CODE_ON_DARK), (disp_t, t_pt, True, prim.WHITE)], "align": PP_ALIGN.LEFT}],
+                [{"runs": [(code_prefix, max(t_pt - 0.4, 7.6), True, prim.BLUE_CODE_ON_DARK), (disp_t, t_pt, True, prim.WHITE)], "align": PP_ALIGN.LEFT}],
                 margin_lr=0.07, word_wrap=False,
             )
             cov_short = "一部" if bcov == "一部確認" else "矛盾" if bcov == "矛盾あり" else bcov
             prim.add_textbox(
                 slide, X2 + W2 - 0.60, cy - h2_act / 2.0, 0.60, h2_act,
-                [{"runs": [(f"{bsym}{cov_short}", 7.0, True, prim.BLUE_CODE_ON_DARK)], "align": PP_ALIGN.RIGHT}],
+                [{"runs": [(f"{bsym}{cov_short}", 7.4, True, prim.BLUE_CODE_ON_DARK)], "align": PP_ALIGN.RIGHT}],
                 margin_lr=0.05, word_wrap=False,
             )
         else:
             disp_suffix = f"（{coll_cnt}枝）" if coll_cnt > 0 else ""
-            t_pt = prim.fit_pt(f"{bsym} {code_prefix}{btitle}{disp_suffix}", W2 - 0.20, l2_inact_pt, bold=is_cont, min_pt=7.6)
+            t_pt = shared_l2_inact_pt
             prefix_w = prim.measure_text_in(f"{bsym} {code_prefix}", max(t_pt - 0.4, 7.4))
             suffix_w = prim.measure_text_in(disp_suffix, max(t_pt - 0.6, 7.2)) if disp_suffix else 0.0
             disp_t = prim.truncate_to_width(btitle, max(0.4, W2 - 0.22 - prefix_w - suffix_w), t_pt, bold=is_cont)

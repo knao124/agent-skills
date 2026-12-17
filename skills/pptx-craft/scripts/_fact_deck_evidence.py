@@ -737,6 +737,7 @@ def render_timeline_body(
     slide,
     item: dict[str, Any],
     body_top: float,
+    bottom_y: float = BODY_BOTTOM,
 ) -> tuple[str, list[str]]:
     """
     Render confirmed-fact chronological timeline from visual.steps (2..5 items).
@@ -744,13 +745,16 @@ def render_timeline_body(
     """
     steps, direction, custom_title = _validate_steps_visual(item, "timeline")
     n = len(steps)
-    avail_h = BODY_BOTTOM - body_top
+    avail_h = bottom_y - body_top
 
-    hdr_title = custom_title if (custom_title and custom_title != item["text"]) else item["label"]
-    prim.add_section_header(slide, prim.X_LEFT, body_top, prim.CONTENT_W, hdr_title, right_meta="", rule_color=prim.BLUE)
-
-    area_top = body_top + 0.42
-    area_h = max(BODY_BOTTOM - area_top, 2.00)
+    has_distinct_title = bool(custom_title and custom_title != item["text"] and custom_title != item["label"])
+    if has_distinct_title:
+        prim.add_section_header(slide, prim.X_LEFT, body_top, prim.CONTENT_W, custom_title, right_meta="", rule_color=prim.NAVY)
+        area_top = body_top + 0.36
+    else:
+        prim.add_hline(slide, prim.X_LEFT, body_top, prim.CONTENT_W, color_hex=prim.NAVY, thickness_pt=1.0)
+        area_top = body_top + 0.14
+    area_h = max(bottom_y - area_top, 1.80)
 
     max_txt_len = max(len(s["text"]) for s in steps)
     max_lbl_len = max(len(s["label"]) for s in steps)
@@ -787,9 +791,9 @@ def _render_timeline_horizontal(slide, steps: list[dict[str, Any]], area_top: fl
             max_needed_h = est
 
     max_card_h = max(area_h - lbl_h - 0.56, 1.40)
-    card_h = min(max(max_needed_h + 0.24, 1.35), max_card_h)
+    card_h = min(max(max_needed_h + 0.30, 1.55), max_card_h)
     group_h = lbl_h + 0.48 + card_h
-    group_top = area_top + max((area_h - group_h) * 0.32, 0.08)
+    group_top = area_top + min(max((area_h - group_h) * 0.16, 0.08), 0.30)
 
     rail_y = group_top + lbl_h + 0.22
     card_top = rail_y + 0.26
@@ -950,6 +954,7 @@ def render_flow_body(
     slide,
     item: dict[str, Any],
     body_top: float,
+    bottom_y: float = BODY_BOTTOM,
 ) -> tuple[str, list[str]]:
     """
     Render confirmed-fact step-by-step process flow from visual.steps (2..5 items).
@@ -958,11 +963,14 @@ def render_flow_body(
     steps, direction, custom_title = _validate_steps_visual(item, "flow")
     n = len(steps)
 
-    hdr_title = custom_title if (custom_title and custom_title != item["text"]) else item["label"]
-    prim.add_section_header(slide, prim.X_LEFT, body_top, prim.CONTENT_W, hdr_title, right_meta="", rule_color=prim.BLUE)
-
-    area_top = body_top + 0.44
-    area_h = max(BODY_BOTTOM - area_top, 2.00)
+    has_distinct_title = bool(custom_title and custom_title != item["text"] and custom_title != item["label"])
+    if has_distinct_title:
+        prim.add_section_header(slide, prim.X_LEFT, body_top, prim.CONTENT_W, custom_title, right_meta="", rule_color=prim.NAVY)
+        area_top = body_top + 0.36
+    else:
+        prim.add_hline(slide, prim.X_LEFT, body_top, prim.CONTENT_W, color_hex=prim.NAVY, thickness_pt=1.0)
+        area_top = body_top + 0.14
+    area_h = max(bottom_y - area_top, 1.80)
 
     max_txt_len = max(len(s["text"]) for s in steps)
     max_lbl_len = max(len(s["label"]) for s in steps)
@@ -995,8 +1003,8 @@ def _render_flow_horizontal(slide, steps: list[dict[str, Any]], area_top: float,
         est = 0.80 + calc_text_height(st["text"], card_w, 11.2, line_spacing=1.26, margin_lr=0.18, pad_tb=0.26)
         if est > max_needed:
             max_needed = est
-    card_h = min(max(max_needed + 0.18, 1.80), area_h - 0.14)
-    card_y = area_top + max((area_h - card_h) * 0.30, 0.08)
+    card_h = min(max(max_needed + 0.34, 2.25), area_h - 0.10)
+    card_y = area_top + 0.10
 
     for idx, st in enumerate(steps):
         cx = prim.X_LEFT + idx * (card_w + arrow_slot)
@@ -1618,12 +1626,18 @@ def _draw_excerpt_image_frame(
     item: dict[str, Any],
     *,
     include_source_in_hdr: bool,
+    src_pt: tuple[float, float] | None = None,
 ) -> None:
     is_fact = item["status"] == "事実"
     accent = prim.BLUE if is_fact else prim.AMBER
     if include_source_in_hdr and item["source"]:
-        hdr_title = f"原資料抜粋：{item['source']}"
-        meta = item["locator"]
+        if w <= 6.8:
+            # Keep narrow split-column excerpt headers crisp without ellipsis truncation (full title is in the footer)
+            hdr_title = "原資料抜粋"
+            meta = item["locator"].split("（", 1)[0].strip() if item["locator"] else ""
+        else:
+            hdr_title = f"原資料抜粋：{item['source']}"
+            meta = item["locator"]
     else:
         hdr_title = "原資料抜粋"
         meta = ""
@@ -1633,10 +1647,15 @@ def _draw_excerpt_image_frame(
     img_avail_h = max(h - 0.38, 1.40)
 
     scale = min(w / img_w_px, img_avail_h / img_h_px)
+    if src_pt is not None and src_pt[0] > 0 and src_pt[1] > 0:
+        # Cap effective magnification at 2.2x of 72dpi source rect to avoid blurry giant glyphs
+        max_w_in = (src_pt[0] / 72.0) * 2.2
+        max_h_in = (src_pt[1] / 72.0) * 2.2
+        scale = min(scale, max_w_in / img_w_px, max_h_in / img_h_px)
     draw_w = img_w_px * scale
     draw_h = img_h_px * scale
     dx = x + (w - draw_w) / 2.0 if draw_w < w * 0.96 else x
-    dy = img_top + (img_avail_h - draw_h) / 2.0
+    dy = img_top + min(0.32, max(0.0, (img_avail_h - draw_h) / 2.0))
 
     prim.add_rect(slide, dx, dy, draw_w, draw_h, fill_hex=None, line_hex=prim.BORDER, line_pt=0.75)
     slide.shapes.add_picture(str(img_path), Inches(dx), Inches(dy), Inches(draw_w), Inches(draw_h))

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -656,6 +657,8 @@ def lint_pptx(
     deck_left_bar_slides: list[int] = []
     reading_blocks: list[ReadingBlock] = []
 
+    # Run XML-sensitive table & layout craftsmanship audits BEFORE python-pptx property accessors mutate lazy rPr/spPr nodes
+    craft_issues = check_table_craftsmanship(prs) + check_layout_craftsmanship(prs)
     for s_idx, slide in enumerate(prs.slides, start=1):
         # Ignore navigation numbers only on a tree with real internal jumps.
         is_tree = deck_type == 'understanding' and any(
@@ -1046,25 +1049,495 @@ def lint_pptx(
             f'左太アクセントバー（CSS border-left 風）枠がデッキ全体で {len(deck_left_bar_slides)} スライドに反復使用されています（p.{", p.".join(str(x) for x in deck_left_bar_slides[:5])}）。水平線や構造化テーブルへの見直しを検討',
         ))
 
+    issues.extend(craft_issues)
     return issues
 
 
 PROSE_NUM_RE = re.compile(r'([-+−△▲]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(百万円|億円|万円|千円|%|％|万通|万件)')
+_RANGE_SEP = r'(?:[〜～~−–—-]|から)'
+_KNOWN_UNIT_PAT = (
+    r'(?:百万円|億円|万円|千円|円|万通|万件|万回|万枚|億枚|万点|万人|万店舗|万店|万社|万局|'
+    r'兆[一-龥ぁ-んァ-ヶー]{0,2}|億[一-龥ぁ-んァ-ヶー]{0,2}|万[一-龥ぁ-んァ-ヶー]{0,2}|'
+    r'千[一-龥ぁ-んァ-ヶー]{1,2}|k[件人円社店回枚]|'
+    r'人月|ポイント|トン|リットル|バレル|キロ|メートル|グラム|'
+    r'(?:pt|hrs?|kg|mg|km|cm|mm|kL|mL|ml|kW|MW|GB|TB|MB|bps|ha|t|L|g|h|m)(?![A-Za-z])|%|％|'
+    r'施設(?!基準)|店舗|店|局(?!面|所|長|内|間|員|側|外)|件|通|回|枚|点|時間|人|名|社|個(?!別|人|体|々|性)|部(?!分|門|署|屋|位|品|長|下|隊|材)|か所|箇所|ヶ所|ヵ所|分(?!の)|秒|倍|'
+    r'日|週(?!間)|か月|ヶ月|ヵ月|年間|年(?!度|代|目)|割|本|台|棟|床|席|駅|校|院|品目|口座|契約|株|口|坪|㎡|平米|世帯|戸|室|区画|拠点|工場|事業所|営業所|支店|顧客|会員|ユーザー)'
+)
+_OPEN_SUFFIX_PAT = r'(?:[一-龥]{1,4}|[ァ-ヶー]{1,8}|[A-Za-z%％]{1,4})'
+_ALWAYS_EXEMPT_SUFFIXES = {
+    '条', '項', '号', '章', '節', '款', '編', '頁', 'ページ',
+    '段階', 'ステップ', '層', '列', '版', '次', '目', '代目', '番目', '回目', '年目',
+    '期', '年度', '年', '月', '世紀', '年代', '割負担', '割', '回算定', '時間登録', 'パーセンタイル',
+}
+_SMALL_STRUCT_SUFFIXES = {
+    '大項目', '大分類', '大区分', '大枠', '大前提', '大', '窓口', '区分', '項目', '観点',
+    '分類', '分野', '領域', '制度', '基準', '手順', '要素', '構成要素', '結節点',
+    'パターン', 'レイヤー', 'テーマ', '施策', '対策', '課題', '方針', '柱',
+    '要望', '論点', '系統', '種', '種類', 'つ', '対', '案', '対立', '誤解', '例', '枝',
+    '名義', '通り', '箇所', '行', '県', '象限',
+}
+_SMALL_STRUCT_PREFIXES = (
+    '大項目', '大分類', '大区分', '大枠', '大前提', '窓口', '区分', '項目', '観点',
+    '分類', '分野', '領域', '制度', '基準', '手順', '要素', '構成要素', '結節点',
+    'パターン', 'レイヤー', 'テーマ', '施策', '対策', '課題', '方針', '柱',
+    '要望', '論点', '系統', '種類', '対立', '誤解', '名義',
+)
+_QUANT_CONTEXT_PREFIX_RE = re.compile(r'(?:全国|全|合計|計|約|延べ|累計|総)\s*$')
+_KANJI_NUM_RE = re.compile(
+    rf'(?<![一-龥])([一二三四五六七八九壱弐参〇零十拾百千万億]{{2,12}})\s*({_KNOWN_UNIT_PAT})'
+)
+_KANJI_IDIOM_WORDS = {
+    '一方', '一切', '一般', '一定', '万一', '十分', '百歩', '千万', '十全', '百分',
+    '十字', '十二分', '一朝', '百聞', '万全', '千差', '十中', '百出', '一瞬', '一度',
+}
+_FULLWIDTH_TRANS = str.maketrans(
+    '０１２３４５６７８９，．ｔＬｋｍｇｈＫＭＢＡ-Ｚａ-ｚ'[:20],
+    '0123456789,.tLkmghKM'[:20],
+)
+
+
+def _normalize_fw_digits_units(text: str) -> str:
+    """Normalize full-width digits and ASCII letters so full-width tokens cannot bypass numeric extraction."""
+    out = []
+    for ch in text:
+        o = ord(ch)
+        if 0xFF10 <= o <= 0xFF19:  # ０-９
+            out.append(chr(o - 0xFF10 + ord('0')))
+        elif 0xFF21 <= o <= 0xFF3A:  # Ａ-Ｚ
+            out.append(chr(o - 0xFF21 + ord('A')))
+        elif 0xFF41 <= o <= 0xFF5A:  # ａ-ｚ
+            out.append(chr(o - 0xFF41 + ord('a')))
+        elif ch == '，':
+            out.append(',')
+        elif ch == '．':
+            out.append('.')
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def _parse_kanji_num(s: str) -> int | None:
+    """Parse Japanese kanji numeral compounds containing place-value kanji (十/百/千/万/億)."""
+    if not any(k in s for k in '十拾百千万億'):
+        return None
+    digits = {
+        '〇': 0, '零': 0, '一': 1, '壱': 1, '二': 2, '弐': 2, '三': 3, '参': 3,
+        '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9,
+    }
+    small = {'十': 10, '拾': 10, '百': 100, '千': 1000}
+    large = {'万': 10000, '億': 100000000}
+    total = 0
+    sec = 0
+    cur = 0
+    for ch in s:
+        if ch in digits:
+            cur = digits[ch]
+        elif ch in small:
+            sec += (cur if cur else 1) * small[ch]
+            cur = 0
+        elif ch in large:
+            sec += cur
+            total += (sec if sec else 1) * large[ch]
+            sec = 0
+            cur = 0
+        else:
+            return None
+    val = total + sec + cur
+    return val if val > 0 else None
+_COMPOUND_OKU_MAN_RE = re.compile(
+    rf'(?<![0-9,])(\d+(?:,\d{{3}})*)\s*億\s*(\d+(?:,\d{{3}})*)\s*万\s*({_KNOWN_UNIT_PAT})?'
+)
+_COMPOUND_MAN_UNIT_RE = re.compile(
+    rf'(?<![0-9,])(\d+(?:,\d{{3}})*)\s*万\s*(\d+(?:,\d{{3}})*)\s*({_KNOWN_UNIT_PAT})'
+)
+_PREFIX_CURR_RE = re.compile(r'([¥￥$€])\s*(\d+(?:,\d{3})*(?:\.\d+)?)')
+VISUAL_NUM_RE = re.compile(
+    rf'(?<![0-9,])([-+−△▲]?\d+(?:,\d{{3}})*(?:\.\d+)?)\s*({_KNOWN_UNIT_PAT})'
+)
+_OPEN_NUM_RE = re.compile(
+    rf'(?<![0-9,/.-])([-+−△▲]?\d+(?:,\d{{3}})*(?:\.\d+)?)\s*({_OPEN_SUFFIX_PAT})'
+)
+_RANGE_NUM_RE = re.compile(
+    rf'(?<![0-9,])(\d+(?:,\d{{3}})*(?:\.\d+)?)(兆|億|万|千)?\s*{_RANGE_SEP}\s*(\d+(?:,\d{{3}})*(?:\.\d+)?)\s*({_KNOWN_UNIT_PAT})'
+)
+_PROD_HOURS_RE = re.compile(r'(\d+(?:\.\d+)?)\s*(?:h|時間)\s*[×x*]\s*(\d+(?:\.\d+)?)')
+_SINGULAR_IDIOM_RE = re.compile(r'^(?:あたり|当たり|年|月|でも|につき|ずつ|ごと|平均)')
+_DATE_DAY_PREFIX_RE = re.compile(r'(?:\d+月(?:\d+[〜～~−–—-])?|[/-]\d{1,2}[/-](?:\d+[〜～~−–—-])?)$')
+_ID_OR_STRUCT_PREFIX_RE = re.compile(
+    r'(?:令和|平成|昭和|大正|明治|様式|第|#|p\.|No\.|L\d+-|STEP|ステップ|手順|フェーズ|項目|ケース|パターン|段階|層|案|対立|誤解|第\d+条の)\s*$'
+)
+_ERA_R_PREFIX_RE = re.compile(r'(?<![A-Za-z])(?:R|H|S|FY|CY|(?:FY|CY)\d{2}[→〜～~-])$')
+_CODE_LETTER_PREFIX_RE = re.compile(r'(?<![A-Za-z0-9])[A-Z]$')
+
+
+def _extract_visual_nums(text: str) -> list[tuple[str, str, int]]:
+    """Return [(raw_num, raw_unit, match_end)] using inverted open-world extraction, compound scales, prefix currency, and range-head inheritance."""
+    from decimal import Decimal, InvalidOperation
+
+    s = _normalize_fw_digits_units(text or '')
+    found: list[tuple[str, str, int]] = []
+    consumed: list[tuple[int, int]] = []
+
+    def _is_consumed(pos: int) -> bool:
+        return any(a <= pos < b for a, b in consumed)
+
+    def _is_date_or_exempt(start: int, raw_num: str, raw_unit: str) -> bool:
+        prefix = s[:start]
+        if _ID_OR_STRUCT_PREFIX_RE.search(prefix):
+            return True
+        if _ERA_R_PREFIX_RE.search(prefix) and re.fullmatch(r'[1-9]\d?', raw_num):
+            return True
+        if (raw_unit == '日' or not re.fullmatch(_KNOWN_UNIT_PAT, raw_unit)) and _DATE_DAY_PREFIX_RE.search(prefix):
+            return True
+        if raw_unit == '月' or (raw_unit == '年' and (re.fullmatch(r'(?:19|20)\d\d', raw_num) or (re.fullmatch(r'[2-3]\d', raw_num) and re.match(r'\s*\d{1,2}月', s[start + len(raw_num) + len(raw_unit):])))):
+            return True
+        if raw_unit == '分' and re.search(r'\d+\s*分の\s*$', prefix + raw_num + raw_unit):
+            return True
+        if raw_unit == '点' and prefix.endswith(('結節', '論', '観', '要', '着眼', '注意', '問題', '確認', '重要')):
+            return True
+        if raw_unit == '割' and s[start + len(raw_num) + len(raw_unit):].startswith('負担'):
+            return True
+        # Skip single-letter identifier tokens like A40, B20, C20, D0 when unit is a trailing alphanumeric fragment
+        if _CODE_LETTER_PREFIX_RE.search(prefix) and re.fullmatch(r'[A-Za-z0-9]+', raw_unit):
+            return True
+        return False
+
+    # 0) Compound Japanese scales ('8億8,669万枚' -> 88669 万枚; '1万9999件' -> 19999 件)
+    for m in _COMPOUND_OKU_MAN_RE.finditer(s):
+        if _is_consumed(m.start(1)):
+            continue
+        oku = int(m.group(1).replace(',', ''))
+        man = int(m.group(2).replace(',', ''))
+        tail_u = m.group(3) or ''
+        comb = str(oku * 10000 + man)
+        u = ('万' + tail_u) if tail_u else '万'
+        consumed.append((m.start(1), m.end()))
+        found.append((comb, u, m.end()))
+
+    for m in _COMPOUND_MAN_UNIT_RE.finditer(s):
+        if _is_consumed(m.start(1)):
+            continue
+        man = int(m.group(1).replace(',', ''))
+        rem = int(m.group(2).replace(',', ''))
+        tail_u = m.group(3)
+        if rem < 10000:
+            comb = str(man * 10000 + rem)
+            consumed.append((m.start(1), m.end()))
+            found.append((comb, tail_u, m.end()))
+
+    # 0b) Prefix currencies ('¥9,999', '$9999', '€500')
+    curr_map = {'¥': '円', '￥': '円', '$': 'USD', '€': 'EUR'}
+    for m in _PREFIX_CURR_RE.finditer(s):
+        if _is_consumed(m.start(2)):
+            continue
+        consumed.append((m.start(), m.end()))
+        found.append((m.group(2), curr_map[m.group(1)], m.end()))
+
+    # 1) Range patterns so unitless heads (9999-20時間, 9999から20時間, 9999〜20時間, 378万〜937万円) inherit unit
+    for m in _RANGE_NUM_RE.finditer(s):
+        if _is_consumed(m.start(1)):
+            continue
+        head_num, head_scale, tail_num, tail_unit = m.group(1), m.group(2), m.group(3), m.group(4)
+        if _is_date_or_exempt(m.start(1), head_num, tail_unit):
+            continue
+        if head_scale and tail_unit.endswith('円'):
+            head_unit = head_scale + '円'
+        elif head_scale and len(tail_unit) >= 2 and tail_unit[0] in ('兆', '億', '万', '千'):
+            head_unit = head_scale + tail_unit[1:]
+        elif head_scale:
+            head_unit = head_scale + tail_unit
+        else:
+            head_unit = tail_unit
+        consumed.append((m.start(1), m.end()))
+        found.append((head_num, head_unit, m.end()))
+        found.append((tail_num, tail_unit, m.end()))
+
+    # 2) Comprehensive quantitative unit tokens (space-tolerant: '9999 件', '達成9999件', '全国62,000局', '9999個', '9999部')
+    for m in VISUAL_NUM_RE.finditer(s):
+        pos = m.start(1)
+        if _is_consumed(pos):
+            continue
+        raw_num, raw_unit = m.group(1), m.group(2)
+        if _is_date_or_exempt(pos, raw_num, raw_unit):
+            continue
+        if raw_unit and raw_unit[0] in ('兆', '億', '万', '千') and len(raw_unit) > 1:
+            while len(raw_unit) > 1 and raw_unit[-1] in 'をにがはでとのもへや等超強弱・、。（）()「」『』':
+                raw_unit = raw_unit[:-1]
+            if len(raw_unit) > 1 and raw_unit[1] in 'をにがはでとのもへや等超強弱・、。（）()「」『』':
+                raw_unit = raw_unit[0]
+        if raw_unit == '年間':
+            # Only allow small calendar/period phrases when grounded; still extract so fabricated '9999年間' FAILS
+            pass
+        consumed.append((pos, m.end()))
+        found.append((raw_num, raw_unit, m.end()))
+
+    # 3) Open-world catch-all for ANY unlisted unit (incl. <10 like '5バレル'), skipping only true structural indices
+    for m in _OPEN_NUM_RE.finditer(s):
+        pos = m.start(1)
+        if _is_consumed(pos):
+            continue
+        raw_num, raw_unit = m.group(1), m.group(2)
+        if raw_unit in ('百', '百万') and s[m.end():].startswith(('…', '...')):
+            raw_unit = '百万円'
+        if raw_unit in _ALWAYS_EXEMPT_SUFFIXES or any(raw_unit.startswith(ex) for ex in ('条', '項', '号', '章', '節', '款', '編', '頁', 'ページ', '段階', 'ステップ', '層', '列', '版', '次', '代目', '番目', '回目', '年目', '世紀', '年代', '年度', '期', '改定', '時間', '割', '年更新', '年継続', '年要件', '年基準', '年未満', '年以上', '年間実績', '年分', '年連続', 'か月間')):
+            continue
+        if _is_date_or_exempt(pos, raw_num, raw_unit):
+            continue
+        # Skip single-letter/code prefixes with alphanumeric suffix (e.g. 'F1', 'Q2', 'S01', 'B1', 'L1') or fraction denominator ('2/3換算')
+        if pos > 0 and s[pos - 1] in '/:':
+            continue
+        # Skip calendar months (1..12月...) and calendar years (1900..2099)
+        if raw_unit.startswith('月') and re.fullmatch(r'(?:[1-9]|1[0-2])', raw_num):
+            continue
+        if re.fullmatch(r'(?:19|20)\d\d', raw_num):
+            continue
+        if re.match(r'^(?:以上|未満|以下|超|強|弱|前後|程度|ほど|くらい|ぐらい|から|まで|など|ずつ|おき|ごと|あたり|当たり|に対し|により|として|では|には|とは|への|での|との|より|か|の|を|に|が|は|で|と|も|以下|以降|以前|以内|以外|前後|換算|切替|切上|切捨|固定|上限|下限|基準|未満|相当|規模|前後|達成|未達|対象|前提|同時|併用|重複|新規|既存|単独|複数|合計|平均|標準|通常|緊急|一時|継続|原則|必須|不要|不可|可能|確認|未確認|調査|実施|提出|登録|変更|異動|退職|入社|交代|昇格|就任|解除|削除|停止|取消|違反|適合|復帰|推移|増加|減少|改善|悪化)', raw_unit):
+            continue
+        # Skip bare ASCII suffixes that are not known units unless uppercase/mixed unit or multi-char katakana/kanji unit
+        if re.fullmatch(r'[A-Za-z]{1,4}', raw_unit) and raw_unit not in ('USD', 'EUR', 'GBP', 'JPY', 'pt', 'h', 'hr', 'hrs', 'kg', 'mg', 'km', 'cm', 'mm', 'ml', 'mL', 'kL', 'kW', 'MW', 'GB', 'TB', 'MB', 'bps', 'ha', 't', 'L', 'g', 'm'):
+            continue
+        cleaned = raw_num.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+        if cleaned == '1' and (raw_unit.endswith(('平均', 'あたり', '当たり', 'ごと', 'につき', 'ずつ')) or re.search(r'1\s*対\s*$', s[:pos])):
+            continue
+        if re.fullmatch(r'\d{1,2}', cleaned) and re.search(r'(?:基本料|加算|区分|等級|種別|分類|レベル|ランク|タイプ|コード|様式|コース|プラン|クラス|グレード)\s*$', s[:pos]):
+            continue
+        try:
+            dec_val = Decimal(cleaned)
+        except InvalidOperation:
+            continue
+        # Small structural counts (1..9, NOT preceded by 全国/全/合計/計/約) for structural words only (NEVER 大学 / 9999例 / 9999種類 / 全国9999窓口)
+        is_small_struct = (
+            raw_unit in _SMALL_STRUCT_SUFFIXES
+            or any(raw_unit.startswith(px) for px in _SMALL_STRUCT_PREFIXES)
+            or (raw_unit.startswith('大') and not raw_unit.startswith(('大学', '大会', '大臣', '大使', '大企業', '大病院')))
+        )
+        if is_small_struct and Decimal(1) <= abs(dec_val) <= Decimal(9) and not _QUANT_CONTEXT_PREFIX_RE.search(s[:pos]):
+            continue
+        consumed.append((pos, m.end()))
+        found.append((raw_num, raw_unit, m.end()))
+
+    # 4) Kanji numeral compounds (e.g. '九千九百件', '三百五十万円', '一万二千人')
+    for m in _KANJI_NUM_RE.finditer(s):
+        if _is_consumed(m.start(1)):
+            continue
+        kstr, raw_unit = m.group(1), m.group(2)
+        if kstr in ('百万', '千万', '十万') and raw_unit == '円':
+            continue
+        if kstr in _KANJI_IDIOM_WORDS or any(w in (kstr + raw_unit) for w in _KANJI_IDIOM_WORDS):
+            continue
+        kval = _parse_kanji_num(kstr)
+        if kval is None:
+            continue
+        if raw_unit and raw_unit[0] in ('兆', '億', '万', '千') and len(raw_unit) > 1:
+            while len(raw_unit) > 1 and raw_unit[-1] in 'をにがはでとのもへや等・、。（）()「」『』':
+                raw_unit = raw_unit[:-1]
+        consumed.append((m.start(1), m.end()))
+        found.append((str(kval), raw_unit, m.end()))
+
+    return found
+
+
+def _collect_fact_allowed(fact_list: list[dict]) -> tuple[dict[str, list['Decimal']], dict[str, list['Decimal']]]:
+    """Build (by_unit, allowed) numeric lookup tables from a list of facts."""
+    from decimal import Decimal, InvalidOperation
+
+    by_unit: dict[str, list[Decimal]] = {}
+    allowed: dict[str, list[Decimal]] = {}
+
+    def _add_val(vv: Decimal, nu: str) -> None:
+        by_unit.setdefault(nu, []).append(vv)
+        for cv, cu in _unit_conversions(vv, nu):
+            allowed.setdefault(cu, []).append(cv)
+
+    def _scan_str(txt: str) -> None:
+        local_units: set[str] = set()
+        for raw_n, raw_u, _ in _extract_visual_nums(txt):
+            cleaned_n = raw_n.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+            try:
+                vv = Decimal(cleaned_n)
+            except InvalidOperation:
+                continue
+            nu = _norm_unit(raw_u)
+            local_units.add(nu)
+            _add_val(vv, nu)
+        if len(local_units) == 1:
+            sole_u = next(iter(local_units))
+            for m_bare in re.finditer(r'(?<![0-9,./-])(\d+(?:,\d{3})*(?:\.\d+)?)(?=[・、，,）)\sをにがはでと])', txt):
+                try:
+                    _add_val(Decimal(m_bare.group(1).replace(',', '')), sole_u)
+                except InvalidOperation:
+                    pass
+        for m_prod in _PROD_HOURS_RE.finditer(txt):
+            try:
+                _add_val(Decimal(m_prod.group(1)) * Decimal(m_prod.group(2)), '時間')
+            except InvalidOperation:
+                pass
+
+    for f in fact_list:
+        if 'number' in f:
+            try:
+                v_num = Decimal(str(f['number']))
+            except InvalidOperation:
+                v_num = None
+            if v_num is not None:
+                _add_val(v_num, _norm_unit(f.get('unit', '')))
+        for field in ('value', 'definition', 'verification'):
+            val_txt = f.get(field, '')
+            if isinstance(val_txt, str) and val_txt:
+                _scan_str(val_txt)
+        notes = f.get('notes')
+        if isinstance(notes, list):
+            for nt in notes:
+                if isinstance(nt, str) and nt:
+                    _scan_str(nt)
+        elif isinstance(notes, str) and notes:
+            _scan_str(notes)
+        calc_f = (f.get('calculation') or {}).get('formula', '')
+        if isinstance(calc_f, str) and calc_f:
+            _scan_str(calc_f)
+
+    for u, vals in by_unit.items():
+        uniq_vals = list(dict.fromkeys(vals))
+        if len(uniq_vals) >= 2:
+            tot = sum(uniq_vals)
+            for cv, cu in _unit_conversions(tot, u):
+                allowed.setdefault(cu, []).append(cv)
+            mean_v = tot / Decimal(len(uniq_vals))
+            for cv, cu in _unit_conversions(mean_v, u):
+                allowed.setdefault(cu, []).append(cv)
+            if tot > 0:
+                allowed.setdefault('%', []).append(Decimal(100))
+                for vv in uniq_vals:
+                    allowed.setdefault('%', []).append(abs(vv * Decimal(100) / tot))
+            for i in range(len(uniq_vals)):
+                for j in range(len(uniq_vals)):
+                    if i == j:
+                        continue
+                    diff = abs(uniq_vals[j] - uniq_vals[i])
+                    for cv, cu in _unit_conversions(diff, u):
+                        allowed.setdefault(cu, []).append(cv)
+                    pair_sum = abs(uniq_vals[i] + uniq_vals[j])
+                    for cv, cu in _unit_conversions(pair_sum, u):
+                        allowed.setdefault(cu, []).append(cv)
+                    if uniq_vals[i] != 0:
+                        allowed.setdefault('%', []).append(abs(uniq_vals[j] * Decimal(100) / uniq_vals[i]))
+                        allowed.setdefault('%', []).append(abs((uniq_vals[j] - uniq_vals[i]) * Decimal(100) / uniq_vals[i]))
+    return by_unit, allowed
+
+
+def _norm_unit(unit: str) -> str:
+    u = unit.strip()
+    if '/' in u:
+        u = u.split('/', 1)[0].strip()
+    if u.startswith(('万', '億', '兆', '千', 'k')) and len(u) > 1 and u not in ('百万円', '億円', '万円', '千円', 'kg', 'km', 'kL', 'kW'):
+        scale = '千' if u[0] == 'k' else u[0]
+        base = _norm_unit(u[1:])
+        return scale + base
+    return {
+        '％': '%',
+        'h': '時間',
+        'hr': '時間',
+        'hrs': '時間',
+        '施設数': '施設',
+        '店': '店舗',
+        '名': '人',
+        'ヶ月': 'か月',
+        'ヵ月': 'か月',
+        '年間': '年',
+        '箇所': 'か所',
+        'ヶ所': 'か所',
+        'ヵ所': 'か所',
+        'ポイント': 'pt',
+        'パーセント': '%',
+        '平米': '㎡',
+        'トン': 't',
+        'リットル': 'L',
+    }.get(u, u)
 
 
 def _unit_conversions(val: 'Decimal', unit: str) -> list[tuple['Decimal', str]]:
     from decimal import Decimal
 
-    u = '%' if unit == '％' else unit
-    out = [(abs(val), u)]
+    u = _norm_unit(unit)
+    av = abs(val)
+    out = [(av, u)]
     if u == '百万円':
-        out.extend([(abs(val) / Decimal(100), '億円'), (abs(val) * Decimal(1000), '千円'), (abs(val) * Decimal(100), '万円')])
+        out.extend([(av / Decimal(100), '億円'), (av * Decimal(1000), '千円'), (av * Decimal(100), '万円'), (av * Decimal(1000000), '円')])
     elif u == '億円':
-        out.extend([(abs(val) * Decimal(100), '百万円'), (abs(val) * Decimal(10000), '万円')])
+        out.extend([(av, '億'), (av * Decimal(100), '百万円'), (av * Decimal(10000), '万円'), (av * Decimal(100000000), '円')])
     elif u == '千円':
-        out.extend([(abs(val) / Decimal(1000), '百万円'), (abs(val) / Decimal(100000), '億円')])
+        out.extend([(av / Decimal(1000), '百万円'), (av / Decimal(100000), '億円'), (av * Decimal(1000), '円')])
     elif u == '万円':
-        out.extend([(abs(val) / Decimal(100), '百万円'), (abs(val) / Decimal(10000), '億円')])
+        out.extend([(av, '万'), (av / Decimal(100), '百万円'), (av / Decimal(10000), '億円'), (av * Decimal(10000), '円')])
+    elif u == '円':
+        out.extend([(av / Decimal(1000), '千円'), (av / Decimal(10000), '万円'), (av / Decimal(1000000), '百万円'), (av / Decimal(100000000), '億円')])
+    elif u.startswith('億') and len(u) > 1:
+        base = u[1:]
+        out.extend([(av * Decimal(10000), '万' + base), (av * Decimal(100000000), base), (av, '億'), (av * Decimal(10000), '万')])
+    elif u.startswith('万') and len(u) > 1:
+        base = u[1:]
+        out.extend([(av / Decimal(10000), '億' + base), (av * Decimal(10000), base), (av, '万')])
+    elif u.startswith('千') and len(u) > 1:
+        base = u[1:]
+        out.extend([(av * Decimal(1000), base), (av / Decimal(10), '万' + base)])
+    elif u in ('件', '回', '枚', '人', '店舗', '社', '施設', '通', '点', '局'):
+        out.extend([(av / Decimal(1000), '千' + u), (av / Decimal(10000), '万' + u), (av / Decimal(100000000), '億' + u)])
+    return out
+
+
+def _slide_traced_texts(p: dict, *, include_bullets: bool = False) -> list[tuple[str, str]]:
+    """Collect (surface_label, text) pairs across ALL slide text & visual fields."""
+    out: list[tuple[str, str]] = []
+    if p.get('title'):
+        out.append(('タイトル', str(p['title'])))
+    if p.get('subtitle'):
+        out.append(('サブタイトル', str(p['subtitle'])))
+    if p.get('message'):
+        out.append(('メッセージ', str(p['message'])))
+    for cav in p.get('caveats') or []:
+        out.append(('注記', str(cav)))
+    v = p.get('visual') or {}
+    has_editorial = any(v.get(k) for k in ('kpi_strip', 'table', 'panels', 'callout'))
+    if include_bullets or has_editorial:
+        for b in p.get('bullets') or []:
+            out.append(('箇条書き', str(b)))
+    if isinstance(v, dict):
+        if v.get('title'):
+            out.append(('図表タイトル', str(v['title'])))
+        for sl in v.get('short_labels') or []:
+            out.append(('図表ラベル', str(sl)))
+        rl = v.get('reference_line')
+        if isinstance(rl, dict) and rl.get('label'):
+            out.append(('基準線ラベル', str(rl['label'])))
+        for st_idx, st in enumerate(v.get('steps') or [], 1):
+            out.append((f'手順{st_idx}', f"{st.get('label', '')} {st.get('text', '')}"))
+        for it in v.get('kpi_strip') or []:
+            out.append(('KPIカード', f"{it.get('label', '')} {it.get('value', '')} {it.get('sub', '')}"))
+        tbl = v.get('table')
+        if isinstance(tbl, dict):
+            if tbl.get('title'):
+                out.append(('表タイトル', str(tbl['title'])))
+            for h_idx, h_txt in enumerate(tbl.get('headers') or [], 1):
+                out.append((f'表見出し{h_idx}', str(h_txt)))
+            for r_idx, row in enumerate(tbl.get('rows') or [], 1):
+                for c_idx, cell in enumerate(row.get('cells') or [], 1):
+                    if isinstance(cell, dict):
+                        ct = f"{cell.get('text', '')} {cell.get('sub', '')}"
+                    else:
+                        ct = str(cell)
+                    out.append((f'表{r_idx}行{c_idx}列', ct))
+        for p_idx, pan in enumerate(v.get('panels') or [], 1):
+            if pan.get('title'):
+                out.append((f'パネル{p_idx}見出し', str(pan['title'])))
+            for it in pan.get('items') or []:
+                out.append((f'パネル{p_idx}', str(it)))
+        co = v.get('callout')
+        if isinstance(co, dict):
+            if co.get('title'):
+                out.append(('要点パネル見出し', str(co['title'])))
+            for it in co.get('items') or []:
+                out.append(('要点パネル', str(it)))
     return out
 
 
@@ -1073,17 +1546,72 @@ def prose_number_issues(
     facts_by_id: dict[str, dict],
     questions_by_id: dict[str, dict] | None = None,
     claims_by_id: dict[str, dict] | None = None,
+    *,
+    evidence: dict | None = None,
+    strict_bullets: bool = True,
 ) -> list[Issue]:
-    """L1-15: Flag numeric figures in body prose absent from linked facts (within rounding tolerance)."""
+    """L1-15: Trace numeric figures across cover, headline, bullets, steps, and structured visual blocks against SSOT facts."""
     from decimal import Decimal, InvalidOperation
 
     issues: list[Issue] = []
     questions_by_id = questions_by_id or {}
     claims_by_id = claims_by_id or {}
+    _, deck_allowed = _collect_fact_allowed(list(facts_by_id.values()))
+
+    # Build explicit derived meta-counts allowed on the Cover slide (source/fact/question/gap/branch/page counts)
+    cover_allowed: dict[str, list[Decimal]] = {k: list(v) for k, v in deck_allowed.items()}
+    meta_counts: list[tuple[int, tuple[str, ...]]] = [
+        (len(facts_by_id), ('件',)),
+        (sum(1 for f in facts_by_id.values() if f.get('status') == '事実'), ('件',)),
+        (sum(1 for f in facts_by_id.values() if f.get('status') == '未検証'), ('件', '論点')),
+        (len(questions_by_id), ('件', '問')),
+        (len(pages), ('頁', 'ページ')),
+        (sum(1 for q in questions_by_id.values() if q.get('coverage') != '確認済'), ('件', '論点')),
+        (sum(1 for q in questions_by_id.values() if q.get('coverage') == '未確認'), ('件', '論点')),
+    ]
+    if isinstance(evidence, dict):
+        meta_counts.append((len(evidence.get('sources') or []), ('系統', '件', '点')))
+        meta_counts.append((len(evidence.get('branches') or []), ('枝', '件')))
+        ents = (evidence.get('orientation') or {}).get('entities') or []
+        if ents:
+            meta_counts.append((len(ents), ('社', '拠点', '件', '店舗')))
+    for cnt, units in meta_counts:
+        if cnt > 0:
+            for u in units:
+                cover_allowed.setdefault(u, []).append(Decimal(cnt))
 
     for p in pages:
-        if p.get('role') in ('目次', '表紙'):
+        if p.get('role') in ('表紙', '目次'):
+            role_lbl = '表紙' if p.get('role') == '表紙' else '目次'
+            reported_cov: set[str] = set()
+            surfaces = _slide_traced_texts(p, include_bullets=(p.get('role') == '表紙'))
+            for blk_lbl, txt in surfaces:
+                for raw_num, raw_unit, end_pos in _extract_visual_nums(txt or ''):
+                    norm_unit = _norm_unit(raw_unit)
+                    cleaned = raw_num.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+                    try:
+                        pv = abs(Decimal(cleaned))
+                    except InvalidOperation:
+                        continue
+                    tail = (txt or '')[end_pos:].lstrip()
+                    if pv == Decimal(1) and norm_unit in ('店舗', '件', '施設', '枚', '人', '回', '局') and _SINGULAR_IDIOM_RE.match(tail):
+                        continue
+                    dec_places = len(cleaned.split('.')[1]) if '.' in cleaned else 0
+                    tol = Decimal('0.55') * (Decimal(10) ** (-dec_places))
+                    if not any(abs(pv - cand) <= tol for cand in cover_allowed.get(norm_unit, [])):
+                        token = f'{raw_num}{raw_unit}'
+                        if token not in reported_cov:
+                            reported_cov.add(token)
+                            issues.append(
+                                Issue(
+                                    'FAIL',
+                                    'L1-15',
+                                    p['page'],
+                                    f'{role_lbl}{blk_lbl}の数値「{token}」が根拠台帳の事実数値またはメタ件数と一致しません',
+                                )
+                            )
             continue
+
         fids: set[str] = set(p.get('fact_ids', []))
         fids.update(p.get('visual', {}).get('series', []))
         for qid in p.get('question_ids', []):
@@ -1117,84 +1645,425 @@ def prose_number_issues(
                     stack.append(dep)
 
         linked_facts = [facts_by_id[fid] for fid in fids if fid in facts_by_id]
-        if not linked_facts:
-            continue
-
-        by_unit: dict[str, list[Decimal]] = {}
-        allowed: dict[str, list[Decimal]] = {}
-        for f in linked_facts:
-            if 'number' in f:
-                try:
-                    v = Decimal(str(f['number']))
-                except InvalidOperation:
-                    v = None
-                if v is not None:
-                    u = '%' if f.get('unit') == '％' else f.get('unit', '')
-                    by_unit.setdefault(u, []).append(v)
-                    for cv, cu in _unit_conversions(v, u):
+        by_unit, allowed = _collect_fact_allowed(linked_facts) if linked_facts else ({}, {})
+        has_grounding = bool(linked_facts)
+        if p.get('role') == '疑問':
+            for qid in p.get('question_ids', []):
+                q = questions_by_id.get(qid)
+                if q:
+                    q_txt = ' '.join(str(q.get(k, '')) for k in ('question', 'purpose', 'period', 'checked', 'request'))
+                    for raw_n, raw_u, _ in _extract_visual_nums(q_txt):
+                        cn = raw_n.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+                        try:
+                            qv = Decimal(cn)
+                        except InvalidOperation:
+                            continue
+                        for cv, cu in _unit_conversions(qv, _norm_unit(raw_u)):
+                            allowed.setdefault(cu, []).append(cv)
+                        has_grounding = True
+        series_units = {
+            _norm_unit(facts_by_id[k].get('unit', ''))
+            for k in (p.get('visual') or {}).get('series', [])
+            if k in facts_by_id and facts_by_id[k].get('unit')
+        }
+        ra = (p.get('visual') or {}).get('rounding_allowance')
+        if ra is not None and not isinstance(ra, bool):
+            try:
+                ra_dec = Decimal(str(ra))
+                for su in (series_units or set(by_unit.keys())):
+                    for cv, cu in _unit_conversions(ra_dec, su):
                         allowed.setdefault(cu, []).append(cv)
-            val_txt = f.get('value', '')
-            if isinstance(val_txt, str) and val_txt:
-                for m_val in PROSE_NUM_RE.finditer(val_txt):
-                    raw_n, raw_u = m_val.group(1), m_val.group(2)
-                    cleaned_n = raw_n.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
+            except InvalidOperation:
+                pass
+
+        # Legacy v1.0 non-editorial bullet prose check (WARN only when strict_bullets=False)
+        v_obj = p.get('visual') or {}
+        has_editorial = any(v_obj.get(k) for k in ('kpi_strip', 'table', 'panels', 'callout'))
+        reported_on_page: set[str] = set()
+        if (not strict_bullets) and (not has_editorial):
+            for txt in p.get('bullets') or []:
+                for m in PROSE_NUM_RE.finditer(txt or ''):
+                    raw_num, raw_unit = m.group(1), m.group(2)
+                    norm_unit = _norm_unit(raw_unit)
+                    if norm_unit not in allowed:
+                        continue
+                    cleaned = raw_num.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
                     try:
-                        vv = Decimal(cleaned_n)
+                        pv = abs(Decimal(cleaned))
                     except InvalidOperation:
                         continue
-                    nu = '%' if raw_u == '％' else raw_u
-                    for cv, cu in _unit_conversions(vv, nu):
-                        allowed.setdefault(cu, []).append(cv)
-        if not allowed:
-            continue
+                    dec_places = len(cleaned.split('.')[1]) if '.' in cleaned else 0
+                    tol = Decimal('0.55') * (Decimal(10) ** (-dec_places))
+                    if not any(abs(pv - cand) <= tol for cand in allowed[norm_unit]):
+                        token = f'{raw_num}{raw_unit}'
+                        if token not in reported_on_page:
+                            reported_on_page.add(token)
+                            issues.append(
+                                Issue(
+                                    'WARN',
+                                    'L1-15',
+                                    p['page'],
+                                    f'本文の数値「{token}」が紐づく事実IDの数値と一致しません（計算・丸め・引用元を確認してください）',
+                                )
+                            )
 
-        # Allow simple same-unit diffs, sums, totals, and ratios/growth rates
-        for u, vals in by_unit.items():
-            if len(vals) >= 2:
-                tot = sum(vals)
-                for cv, cu in _unit_conversions(tot, u):
-                    allowed.setdefault(cu, []).append(cv)
-                for i in range(len(vals)):
-                    for j in range(len(vals)):
-                        if i == j:
-                            continue
-                        diff = abs(vals[j] - vals[i])
-                        for cv, cu in _unit_conversions(diff, u):
-                            allowed.setdefault(cu, []).append(cv)
-                        pair_sum = abs(vals[i] + vals[j])
-                        for cv, cu in _unit_conversions(pair_sum, u):
-                            allowed.setdefault(cu, []).append(cv)
-                        if vals[i] != 0:
-                            allowed.setdefault('%', []).append(abs(vals[j] * Decimal(100) / vals[i]))
-                            allowed.setdefault('%', []).append(abs((vals[j] - vals[i]) * Decimal(100) / vals[i]))
-
-        texts = [p.get('message', ''), *p.get('bullets', [])]
-        reported_on_page: set[str] = set()
-        for txt in texts:
-            for m in PROSE_NUM_RE.finditer(txt or ''):
-                raw_num, raw_unit = m.group(1), m.group(2)
-                norm_unit = '%' if raw_unit == '％' else raw_unit
-                if norm_unit not in allowed:
-                    continue
+        # Full-surface traceability (message, title, caveats, steps, table, kpi_strip, panels, callout, chart labels, and bullets on v2/editorial):
+        # FAIL if zero linked facts, absent from deck SSOT, or contradicting same-unit chart series; WARN if only in another branch's SSOT fact.
+        reported_visual: set[str] = set()
+        for blk_lbl, txt in _slide_traced_texts(p, include_bullets=strict_bullets):
+            for raw_num, raw_unit, end_pos in _extract_visual_nums(txt or ''):
+                norm_unit = _norm_unit(raw_unit)
                 cleaned = raw_num.replace(',', '').replace('−', '-').replace('△', '-').replace('▲', '-')
                 try:
                     pv = abs(Decimal(cleaned))
                 except InvalidOperation:
                     continue
+                tail = (txt or '')[end_pos:].lstrip()
+                if pv == Decimal(1) and norm_unit in ('店舗', '件', '施設', '枚', '人', '回') and _SINGULAR_IDIOM_RE.match(tail):
+                    continue
                 dec_places = len(cleaned.split('.')[1]) if '.' in cleaned else 0
                 tol = Decimal('0.55') * (Decimal(10) ** (-dec_places))
-                if not any(abs(pv - cand) <= tol for cand in allowed[norm_unit]):
-                    token = f'{raw_num}{raw_unit}'
-                    if token not in reported_on_page:
-                        reported_on_page.add(token)
+                if has_grounding and any(abs(pv - cand) <= tol for cand in allowed.get(norm_unit, [])):
+                    continue
+                in_deck = bool(linked_facts) and any(abs(pv - cand) <= tol for cand in deck_allowed.get(norm_unit, []))
+                token = f'{raw_num}{raw_unit}'
+                if token not in reported_visual:
+                    reported_visual.add(token)
+                    if (not has_grounding) or (not in_deck) or (norm_unit in series_units):
+                        issues.append(
+                            Issue(
+                                'FAIL',
+                                'L1-15',
+                                p['page'],
+                                f'{blk_lbl}の数値「{token}」が根拠台帳の事実数値と一致しません（事実IDの紐づけまたは数値を修正してください）',
+                            )
+                        )
+                    else:
                         issues.append(
                             Issue(
                                 'WARN',
                                 'L1-15',
                                 p['page'],
-                                f'本文の数値「{token}」が紐づく事実IDの数値と一致しません（計算・丸め・引用元を確認してください）',
+                                f'{blk_lbl}の数値「{token}」は別分類の事実を参照しています（該当事実IDの紐づけまたは注記を確認してください）',
                             )
                         )
+    return issues
+
+
+def editorial_text_integrity_issues(
+    pages: list[dict],
+    evidence: dict | None = None,
+    gaps: list[dict] | None = None,
+) -> list[Issue]:
+    """L1-20: Reject truncated sentences/numbers ('…'/'...' or laundered mid-token '。' cuts) and headline-duplicate bullets."""
+    issues: list[Issue] = []
+    mid_num_ell_re = re.compile(r'\d+(?:,\d{3})*(?:\.\d+)?[百千万億兆円件名社店局回枚点%％A-Za-z]{0,3}(?:…|\.{3})(?:\s*[）)」』。]|$)')
+    dangling_cut_re = re.compile(
+        r'(?:→|←|⇒|〜|~|・|、|\d[.,]|\d,\d{1,2}|および(?:[A-Z][a-z]{1,5})?|かつ|ただし|なお|または|(?:^|[^A-Za-z])(?:FY|CY)\d{0,1}|を|が|は|へ|より|として|により|に対し|(?<![こも])の|(?<!こ)と)。$'
+    )
+
+    def _canon(txt: str) -> str:
+        return (
+            (txt or '')
+            .replace('法定損益計算書', '法定PL')
+            .replace('損益計算書', 'PL')
+            .replace('法定貸借対照表', '法定BS')
+            .replace('貸借対照表', 'BS')
+            .replace('営業キャッシュフロー', '営業CF')
+            .replace('キャッシュフロー', 'CF')
+            .replace('案件概要書（ティーザー）', 'Teaser')
+            .replace('ティーザー', 'Teaser')
+        )
+
+    def _norm(txt: str) -> str:
+        return re.sub(r'[\s。、．，,.…・（）()「」『』:：\-−]', '', txt or '')
+
+    def _char_cls(ch: str) -> str:
+        if not ch:
+            return ''
+        if ch.isascii() and ch.isalnum():
+            return 'alnum'
+        o = ord(ch)
+        if 0x30A0 <= o <= 0x30FF:
+            return 'kata'
+        if 0x4E00 <= o <= 0x9FFF:
+            return 'kanji'
+        if 0x3040 <= o <= 0x309F:
+            return 'hira'
+        return 'other'
+
+    # Collect ALL evidence & gap source strings (incl. questions[].request!) to detect laundered prefix cuts
+    ev_pool: list[str] = []
+
+    def _collect_strings(obj) -> None:
+        if isinstance(obj, str):
+            s_c = _canon(obj.strip())
+            if len(s_c) >= 6:
+                ev_pool.append(s_c)
+        elif isinstance(obj, dict):
+            for v in obj.values():
+                _collect_strings(v)
+        elif isinstance(obj, list):
+            for it in obj:
+                _collect_strings(it)
+
+    if isinstance(evidence, dict):
+        for sec in ('facts', 'questions', 'sources'):
+            _collect_strings(evidence.get(sec))
+    if isinstance(gaps, list):
+        _collect_strings(gaps)
+
+    _finite_hira_endings = (
+        'する', 'なる', 'ある', 'いる', 'できる', 'ない', 'した', 'れた', 'った',
+        'ている', 'される', 'られる', 'である', 'です', 'ます', 'べき', 'れる', 'せる',
+    )
+
+    def _is_mid_token_laundered_cut(s: str, *, allow_title_suffix: bool = False) -> bool:
+        if len(s) < 8 or not ev_pool:
+            return False
+        raw_stem = ''
+        if s.endswith('。'):
+            raw_stem = _canon(s[:-1])
+        elif allow_title_suffix:
+            for sfx in ('（未確認事項）', '（未確認）', '（確認中）'):
+                if s.endswith(sfx):
+                    raw_stem = _canon(s[: -len(sfx)].strip())
+                    break
+        if len(raw_stem) < 6:
+            return False
+        check_stems: list[tuple[str, bool]] = [(raw_stem, False)]
+        if '：' in raw_stem:
+            after_c = raw_stem.split('：', 1)[1].strip()
+            if len(after_c) >= 6:
+                check_stems.append((after_c, False))
+        # Also include anchored trailing windows (7..10 chars) so paraphrased prefixes still catch mid-word tail cuts
+        for base, _ in list(check_stems):
+            for wlen in (10, 7):
+                if len(base) > wlen:
+                    check_stems.append((base[-wlen:], True))
+        for cand, is_win in check_stems:
+            last_ch = cand[-1]
+            c_last = _char_cls(last_ch)
+            found_continued = False
+            found_complete = False
+            for src in ev_pool:
+                pos = 0
+                while True:
+                    idx = src.find(cand, pos)
+                    if idx < 0:
+                        break
+                    pos = idx + 1
+                    end_pos = idx + len(cand)
+                    if end_pos >= len(src) or src[end_pos] in '。）」』\n・、 （(':
+                        if end_pos >= len(src) or src[end_pos] in '。）」』\n（(':
+                            found_complete = True
+                        continue
+                    nxt = src[end_pos]
+                    c_nxt = _char_cls(nxt)
+                    if c_last == 'alnum' and (
+                        c_nxt == 'alnum'
+                        or (nxt in '.,' and end_pos + 1 < len(src) and src[end_pos + 1].isdigit())
+                    ):
+                        found_continued = True
+                    elif c_last == 'kata' and (c_nxt == 'kata' or nxt == 'ー'):
+                        found_continued = True
+                    elif c_last == 'kanji':
+                        if last_ch in '円件人名台社店局回枚点' and re.search(r'\d[百千万億]{0,2}' + re.escape(last_ch) + r'$', cand):
+                            found_complete = True
+                            continue
+                        tail_src = src[end_pos : end_pos + 5]
+                        if tail_src.startswith(('された', 'され', 'した', 'して', 'する', 'し、', 'である', 'です', 'となっ', 'となり', 'がある', 'があり', 'が計上', 'が存在', 'を確認', 'が必', 'は未', 'を補', 'の整理')):
+                            found_complete = True
+                        elif len(tail_src) >= 2 and tail_src[0] == 'し' and _char_cls(tail_src[1]) == 'kanji' and re.search(r'[一-龥]{2}$', cand):
+                            # Suru-verb ren'yokei chuushiho (e.g. 計上し債務免除) — stem 計上 is complete
+                            found_complete = True
+                        elif is_win and nxt in '表書一覧' and (end_pos + 1 >= len(src) or src[end_pos + 1] in '。）」』\n、 （('):
+                            # Paraphrased doc-type suffix omission (e.g. 月次推移 vs 月次推移表。)
+                            found_complete = True
+                        elif c_nxt == 'kanji' or (c_nxt == 'hira' and nxt not in 'をにがはでとのもへや'):
+                            found_continued = True
+                    elif c_last == 'hira' and nxt in ('、', 'が', 'て', 'し', 'れ', 'ら', 'る', 'た', 'な', 'い', 'す', 'ま'):
+                        if any(cand.endswith(fe) for fe in _finite_hira_endings):
+                            found_complete = True
+                        else:
+                            found_continued = True
+                    elif cand.endswith(('FY', 'CY')) and nxt.isdigit():
+                        found_continued = True
+            if found_continued and not found_complete:
+                return True
+        return False
+
+    def _has_unclosed_bracket(s: str) -> bool:
+        return (
+            s.count('（') > s.count('）')
+            or s.count('(') > s.count(')')
+            or s.count('「') > s.count('」')
+            or s.count('『') > s.count('』')
+        )
+
+    def _check_str(pno: int, label: str, txt: str, *, is_title: bool = False) -> None:
+        s = (txt or '').strip()
+        if not s:
+            return
+        if mid_num_ell_re.search(s):
+            issues.append(Issue('FAIL', 'L1-20', pno, f'{label}が数値の途中で省略記号（…）により途切れています: 「{s[-24:]}」'))
+        elif s.endswith('…') or s.endswith('...'):
+            issues.append(Issue('FAIL', 'L1-20', pno, f'{label}が文の途中で省略記号（…）により途切れています: 「{s[-24:]}」'))
+        elif _has_unclosed_bracket(s):
+            issues.append(Issue('FAIL', 'L1-20', pno, f'{label}の括弧が閉じられず途中で切れています: 「{s[-24:]}」'))
+        elif dangling_cut_re.search(s):
+            issues.append(Issue('FAIL', 'L1-20', pno, f'{label}が途中の語・矢印・助詞・年度表記で不自然に打ち切られています: 「{s[-24:]}」'))
+        elif _is_mid_token_laundered_cut(s, allow_title_suffix=is_title):
+            issues.append(Issue('FAIL', 'L1-20', pno, f'{label}が根拠文の語・数値の途中で打ち切られています: 「{s[-24:]}」'))
+
+    q_by_id = {q['id']: q for q in (evidence.get('questions') or []) if isinstance(q, dict) and q.get('id')} if isinstance(evidence, dict) else {}
+    tok_re = re.compile(r'[一-龥]{2,}|[ァ-ヶー]{2,}|[A-Za-z][A-Za-z0-9]{1,}')
+    _q_stop = {
+        '株式会社', '対象会社', '未確認', '確認', '確認事項', '億円', '億円超', '百万円', '万円', '千円',
+        '影響', '状況', '推移', '水準', '計画', '整理', '方針', '理由', '課題', '必要', '範囲', '内容',
+        '経緯', '見込', '見込み', '把握', '検証', '事業', '業績', '収益', '損益', '金額', '規模', '比率',
+        '割合', '実績', '前提', '条件', '契約', 'リスク', 'データ', '資料', '数値', '比較', '検討',
+        '当社', '同社', '今期', '前期', '来期', '通期', '年度', '期間', '合計', '平均', '全体', '個別',
+    }
+
+    def _q_terms(txt: str) -> set[str]:
+        s_c = _canon(txt)
+        terms: set[str] = set()
+        for t in tok_re.findall(s_c):
+            if t in _q_stop or t.isdigit():
+                continue
+            terms.add(t)
+            # Add 2-char kanji sub-grams for compound words (e.g. 耐震基準不適合建屋 <-> 耐震建替額)
+            if len(t) >= 3 and all('\u4e00' <= ch <= '\u9fff' for ch in t):
+                for idx_k in range(len(t) - 1):
+                    bg = t[idx_k : idx_k + 2]
+                    if bg not in _q_stop:
+                        terms.add(bg)
+        return terms
+
+    # Precompute IDF-weighted term index across all questions (incl. answer & linked gaps) in the evidence ledger
+    gaps_by_qid: dict[str, list[str]] = {}
+    for g in gaps or []:
+        if isinstance(g, dict) and g.get('question_id'):
+            gtxt = ' '.join(str(g.get(f, '')) for f in ('what', 'request', 'summary', 'title', 'why'))
+            if gtxt.strip():
+                gaps_by_qid.setdefault(str(g['question_id']), []).append(gtxt)
+    q_term_map: dict[str, set[str]] = {}
+    q_norm_texts: dict[str, str] = {}
+    df_counts: dict[str, int] = {}
+    for qid, qobj in q_by_id.items():
+        q_full = ' '.join(
+            [str(qobj.get(f, '')) for f in ('question', 'label', 'purpose', 'request', 'checked', 'why', 'summary', 'answer')]
+            + gaps_by_qid.get(qid, [])
+        )
+        q_ts = _q_terms(q_full)
+        q_term_map[qid] = q_ts
+        q_norm_texts[qid] = _norm(str(qobj.get('question', '')) + ' ' + str(qobj.get('label', '')))
+        for t in q_ts:
+            df_counts[t] = df_counts.get(t, 0) + 1
+    n_qs = max(1, len(q_by_id))
+
+    def _q_idf(t: str) -> float:
+        return math.log((1.0 + n_qs) / (1.0 + df_counts.get(t, 0))) + 1.0
+
+    def _msg_q_sim(msg_norm_s: str, msg_ts: set[str], qids_group: list[str]) -> float:
+        for qid in qids_group:
+            q_n = q_norm_texts.get(qid, '')
+            if len(msg_norm_s) >= 10 and q_n and (msg_norm_s in q_n or (len(q_n) >= 12 and q_n in msg_norm_s)):
+                return 1.0
+        if not msg_ts:
+            return 0.0
+        q_ts: set[str] = set()
+        for qid in qids_group:
+            q_ts |= q_term_map.get(qid, set())
+        if not q_ts:
+            return 0.0
+        total_w = sum(_q_idf(t) for t in msg_ts)
+        if total_w <= 0:
+            return 0.0
+        hit_w = sum(_q_idf(t) for t in (msg_ts & q_ts))
+        return hit_w / total_w
+
+    for p in pages:
+        pno = p.get('page', 0)
+        role = p.get('role', '')
+        _check_str(pno, 'タイトル', p.get('title', ''), is_title=True)
+        _check_str(pno, 'メッセージ', p.get('message', ''))
+        _check_str(pno, 'サブタイトル', p.get('subtitle', ''))
+        for b in p.get('bullets') or []:
+            _check_str(pno, '箇条書き', str(b))
+        for c in p.get('caveats') or []:
+            _check_str(pno, '注記', str(c))
+        v = p.get('visual') or {}
+        for pan in v.get('panels') or []:
+            _check_str(pno, 'パネル見出し', pan.get('title', ''), is_title=True)
+            for it in pan.get('items') or []:
+                _check_str(pno, 'パネル項目', str(it))
+        co = v.get('callout')
+        if isinstance(co, dict):
+            _check_str(pno, '要点見出し', co.get('title', ''), is_title=True)
+            for it in co.get('items') or []:
+                _check_str(pno, '要点項目', str(it))
+        tbl = v.get('table')
+        if isinstance(tbl, dict):
+            for r in tbl.get('rows') or []:
+                for cell in r.get('cells') or []:
+                    ct = cell.get('text', '') if isinstance(cell, dict) else str(cell)
+                    _check_str(pno, '表セル', ct)
+        for st in v.get('steps') or []:
+            _check_str(pno, '手順', st.get('text', ''))
+
+        # Discriminative IDF-weighted check: verify 疑問 slide message matches its linked question_ids (not another question)
+        if role == '疑問' and q_by_id and p.get('question_ids'):
+            linked_qids = [qid for qid in p['question_ids'] if qid in q_by_id]
+            msg_raw = (p.get('message') or '').strip()
+            msg_norm_q = _norm(msg_raw)
+            msg_ts = _q_terms(msg_raw)
+            if linked_qids and msg_ts:
+                own_sim = _msg_q_sim(msg_norm_q, msg_ts, linked_qids)
+                other_qids = [qid for qid in q_by_id if qid not in linked_qids]
+                best_other_sim = 0.0
+                best_other_id = ''
+                for oqid in other_qids:
+                    osim = _msg_q_sim(msg_norm_q, msg_ts, [oqid])
+                    if osim > best_other_sim:
+                        best_other_sim = osim
+                        best_other_id = oqid
+                mismatch = (
+                    own_sim < 0.12
+                    or (best_other_sim >= 0.85 and best_other_sim > own_sim + 0.20)
+                    or (own_sim < 0.30 and best_other_sim >= 0.25 and best_other_sim > own_sim + 0.12)
+                )
+                if mismatch:
+                    detail_hint = f'別論点（{best_other_id}）とより強く一致' if best_other_id and best_other_sim > own_sim else '別論点の文言混入を確認してください'
+                    issues.append(
+                        Issue(
+                            'FAIL',
+                            'L1-20',
+                            pno,
+                            f'未確認事項ページのメッセージが紐づく問い（{",".join(linked_qids)}）の内容と一致していません（{detail_hint}）',
+                        )
+                    )
+
+        # Headline-duplicate body check on prose-only body slides (reject if first bullet duplicates headline)
+        if role not in ('表紙', '目次'):
+            has_struct = bool(
+                v.get('table') or v.get('panels') or v.get('callout')
+                or v.get('series') or v.get('steps') or v.get('source_id')
+            )
+            bullets = [str(b).strip() for b in (p.get('bullets') or []) if str(b).strip()]
+            msg_norm = _norm(p.get('message', ''))
+            if not has_struct and bullets and msg_norm:
+                b0 = _norm(bullets[0])
+                if b0 and (b0 == msg_norm or (len(b0) >= 14 and (msg_norm.startswith(b0) or b0.startswith(msg_norm)))):
+                    issues.append(
+                        Issue(
+                            'FAIL',
+                            'L1-20',
+                            pno,
+                            '本文の先頭箇条書きがメッセージの複製・前方一致になっています（見出しの反復ではなく根拠詳細を記載してください）',
+                        )
+                    )
     return issues
 
 
@@ -1256,6 +2125,7 @@ def check_pdf_layout(pdf_path: str) -> list[Issue]:
     with doc:
         for pno, pg in enumerate(doc, start=1):
             pw = pg.rect.width
+            ph = pg.rect.height
             lines: list[tuple[float, float, float, float, str]] = []
             for blk in pg.get_text('dict').get('blocks', []):
                 if blk.get('type') != 0:
@@ -1270,6 +2140,11 @@ def check_pdf_layout(pdf_path: str) -> list[Issue]:
                         issues.append(Issue(
                             'FAIL', 'L1-17', pno,
                             f'PDF描画テキストが右端をはみ出しています（x1={x1:.1f}pt / {pw:.1f}pt）: 「{txt[:35]}」',
+                        ))
+                    if y1 > ph - 3.0:
+                        issues.append(Issue(
+                            'FAIL', 'L1-17', pno,
+                            f'PDF描画テキストが下端をはみ出しています（y1={y1:.1f}pt / {ph:.1f}pt）: 「{txt[:35]}」',
                         ))
             reported: set[tuple[int, int]] = set()
             for i in range(len(lines)):
@@ -1292,6 +2167,405 @@ def check_pdf_layout(pdf_path: str) -> list[Issue]:
                             'FAIL', 'L1-17', pno,
                             f'PDF描画テキスト同士が同一行で重なっています（重なり {x_ov:.1f}pt）: 「{at[:24]}」×「{bt[:24]}」',
                         ))
+    return issues
+
+
+def _iter_shapes_flat(shapes):
+    """Yield all shapes recursively including shapes inside group shapes."""
+    for sh in shapes:
+        yield sh
+        if sh.shape_type == 6 and hasattr(sh, 'shapes'):
+            yield from _iter_shapes_flat(sh.shapes)
+
+
+def check_table_craftsmanship(prs) -> list[Issue]:
+    """L1-18: Enforce Booktabs table craftsmanship (no theme style, explicit noFill vertical borders, no overlaid vertical lines, vertical centering)."""
+    issues: list[Issue] = []
+    ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+    bad_fills = ('a:solidFill', 'a:gradFill', 'a:pattFill', 'a:blipFill')
+    for s_idx, slide in enumerate(prs.slides, start=1):
+        all_sh = list(_iter_shapes_flat(slide.shapes))
+        tbl_boxes: list[tuple[float, float, float, float]] = []
+        for sh in all_sh:
+            if not getattr(sh, 'has_table', False):
+                continue
+            tx0 = sh.left / 914400.0
+            ty0 = sh.top / 914400.0
+            tx1 = tx0 + sh.width / 914400.0
+            ty1 = ty0 + sh.height / 914400.0
+            tbl_boxes.append((tx0, ty0, tx1, ty1))
+            tbl = sh.table
+            tblPr = tbl._tbl.find('a:tblPr', ns)
+            has_theme_style = tblPr is not None and tblPr.find('a:tableStyleId', ns) is not None
+            has_vert_border = False
+            missing_vcenter = False
+            for row in tbl.rows:
+                for cell in row.cells:
+                    tcPr = cell._tc.find('a:tcPr', ns)
+                    if tcPr is None or tcPr.get('anchor') != 'ctr':
+                        missing_vcenter = True
+                    if tcPr is None:
+                        has_vert_border = True
+                    else:
+                        for side in ('a:lnL', 'a:lnR'):
+                            ln = tcPr.find(side, ns)
+                            if (
+                                ln is None
+                                or ln.find('a:noFill', ns) is None
+                                or any(ln.find(bf, ns) is not None for bf in bad_fills)
+                            ):
+                                has_vert_border = True
+            if has_theme_style:
+                issues.append(Issue('FAIL', 'L1-18', s_idx, '表に既定テーマスタイル（tableStyleId）が残っています（Booktabs基準：テーマ罫線を除去）'))
+            if has_vert_border:
+                issues.append(Issue('FAIL', 'L1-18', s_idx, '表の左右罫線に明示的な noFill がないか縦罫線が含まれています（Booktabs基準：縦罫線ゼロ）'))
+            if missing_vcenter:
+                issues.append(Issue('FAIL', 'L1-18', s_idx, '表セルに上下中央揃え（vertical_anchor=MIDDLE / anchor="ctr"）が未設定の箇所があります'))
+        # Check for vertical connector / hairline rect overlaid across any table interior
+        if tbl_boxes:
+            for sh in all_sh:
+                if getattr(sh, 'has_table', False):
+                    continue
+                x0 = sh.left / 914400.0
+                y0 = sh.top / 914400.0
+                w = sh.width / 914400.0
+                h = sh.height / 914400.0
+                if w <= 0.05 and h >= 0.40:
+                    cx = x0 + w / 2.0
+                    for tx0, ty0, tx1, ty1 in tbl_boxes:
+                        if (tx0 + 0.08) < cx < (tx1 - 0.08) and min(y0 + h, ty1) - max(y0, ty0) >= 0.35:
+                            issues.append(Issue('FAIL', 'L1-18', s_idx, '表の内部に縦罫線（コネクタ／細線）が重ねて描画されています（Booktabs基準：縦罫線ゼロ）'))
+                            break
+    return issues
+
+
+def _shape_fill_luminance(sh) -> float | None:
+    """Return relative luminance [0,1] if shape has an explicit solid sRGB fill, else None."""
+    try:
+        ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+        spPr = sh._element.find('.//p:spPr', {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main'})
+        if spPr is None:
+            return None
+        sf = spPr.find('a:solidFill', ns)
+        if sf is None:
+            return None
+        clr = sf.find('a:srgbClr', ns)
+        if clr is None or not clr.get('val'):
+            return None
+        hx = clr.get('val')
+        r, g, b = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    except Exception:
+        return None
+
+
+def _visible_text(txt: str) -> str:
+    """Strip whitespace and Unicode format chars (Cf, e.g. ZWSP U+200B) so invisible decoys are rejected."""
+    import unicodedata
+
+    return ''.join(ch for ch in (txt or '') if not ch.isspace() and unicodedata.category(ch) != 'Cf')
+
+
+def _shape_has_visible_line(sh) -> bool:
+    try:
+        ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+        spPr = sh._element.find('.//p:spPr', {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main'})
+        if spPr is None:
+            return False
+        ln = spPr.find('a:ln', ns)
+        if ln is None or ln.find('a:noFill', ns) is not None:
+            return False
+        return any(ln.find(tag, ns) is not None for tag in ('a:solidFill', 'a:gradFill', 'a:pattFill'))
+    except Exception:
+        return False
+
+
+def _solid_fill_is_invisible(sf, ns: dict[str, str]) -> bool:
+    """Return True if a DrawingML a:solidFill renders as invisible/near-white on a light slide canvas."""
+    if sf is None:
+        return False
+    # Check alpha transparency (< 20% opacity = val < 20000 in DrawingML 1/100000 units)
+    for child in sf:
+        alpha = child.find('a:alpha', ns)
+        if alpha is not None:
+            try:
+                if int(alpha.get('val', '100000')) < 20000:
+                    return True
+            except ValueError:
+                pass
+    sc = sf.find('a:schemeClr', ns)
+    if sc is not None:
+        return sc.get('val') in ('bg1', 'lt1', 'bg2', 'lt2')
+    srgb = sf.find('a:srgbClr', ns)
+    if srgb is not None and srgb.get('val'):
+        hx = srgb.get('val')
+        try:
+            rr, gg, bb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rlum = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb
+            return rlum >= 0.84
+        except ValueError:
+            return False
+    return False
+
+
+def _run_effective_pt(r, para, sh, ns: dict[str, str]) -> float:
+    """Resolve effective font size (pt) through rPr -> pPr/defRPr -> lstStyle/lvl1pPr/defRPr."""
+    if r.font.size is not None:
+        return float(r.font.size.pt)
+    for el in (
+        para._p.find('a:pPr/a:defRPr', ns),
+        sh._element.find('.//a:lstStyle/a:lvl1pPr/a:defRPr', ns),
+    ):
+        if el is not None and el.get('sz'):
+            try:
+                return int(el.get('sz')) / 100.0
+            except ValueError:
+                pass
+    return 10.5
+
+
+def _run_is_invisible(r, para, sh, ns: dict[str, str], on_dark_bg: bool) -> bool:
+    """Return True if a run renders as invisible (tiny <4pt, transparent alpha<20%, or near-white/bg1/bg2 on light bg)."""
+    if _run_effective_pt(r, para, sh, ns) < 4.0:
+        return True
+    rPr = r._r.find('a:rPr', ns)
+    sf = rPr.find('a:solidFill', ns) if rPr is not None else None
+    if sf is None:
+        p_def = para._p.find('a:pPr/a:defRPr', ns)
+        sf = p_def.find('a:solidFill', ns) if p_def is not None else None
+    if sf is None:
+        lst_def = sh._element.find('.//a:lstStyle/a:lvl1pPr/a:defRPr', ns)
+        sf = lst_def.find('a:solidFill', ns) if lst_def is not None else None
+    if sf is None:
+        return False
+    if on_dark_bg:
+        # On dark backgrounds, only alpha < 20% makes text invisible
+        for child in sf:
+            alpha = child.find('a:alpha', ns)
+            if alpha is not None:
+                try:
+                    if int(alpha.get('val', '100000')) < 20000:
+                        return True
+                except ValueError:
+                    pass
+        return False
+    return _solid_fill_is_invisible(sf, ns)
+
+
+def _shape_text_is_invisible_white(sh) -> bool:
+    """Return True if all visible text runs are invisible (tiny <4pt, transparent, or near-white/bg1/bg2 on light bg)."""
+    if not getattr(sh, 'has_text_frame', False):
+        return False
+    lum = _shape_fill_luminance(sh)
+    on_dark_bg = lum is not None and lum < 0.70
+    ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+    run_invisible = []
+    for para in sh.text_frame.paragraphs:
+        if para.runs:
+            for r in para.runs:
+                if not _visible_text(r.text):
+                    continue
+                run_invisible.append(_run_is_invisible(r, para, sh, ns, on_dark_bg))
+        elif _visible_text(para.text):
+            p_def = para._p.find('a:pPr/a:defRPr', ns)
+            sf = p_def.find('a:solidFill', ns) if p_def is not None else None
+            run_invisible.append((not on_dark_bg) and _solid_fill_is_invisible(sf, ns))
+    return bool(run_invisible) and all(run_invisible)
+
+
+def _estimate_rendered_text_h(sh) -> float:
+    """Estimate actual rendered text height (inches) inside a textbox shape, ignoring blank padding, Cf chars, and invisible/sub-4pt runs."""
+    if not getattr(sh, 'has_text_frame', False):
+        return 0.0
+    if _shape_text_is_invisible_white(sh):
+        return 0.0
+    lum = _shape_fill_luminance(sh)
+    on_dark_bg = lum is not None and lum < 0.70
+    ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+    w_in = max(sh.width / 914400.0 - 0.16, 0.3)
+    h_in = sh.height / 914400.0
+    total_h = 0.0
+    for para in sh.text_frame.paragraphs:
+        if para.runs:
+            vis_runs = [r for r in para.runs if _visible_text(r.text) and not _run_is_invisible(r, para, sh, ns, on_dark_bg)]
+            if not vis_runs:
+                continue
+            ptxt = ''.join(r.text for r in vis_runs)
+            pts = [_run_effective_pt(r, para, sh, ns) for r in vis_runs]
+        else:
+            ptxt = para.text or ''
+            if not _visible_text(ptxt):
+                continue
+            pts = [10.5]
+        font_pt = max(pts) if pts else 10.5
+        if font_pt < 4.0:
+            continue
+        ls = float(para.line_spacing) if isinstance(para.line_spacing, (int, float)) and para.line_spacing > 0 else 1.22
+        sa_in = (para.space_after.pt / 72.0) if para.space_after is not None else 0.04
+        for sub in ptxt.splitlines() or ['']:
+            vis_sub = _visible_text(sub)
+            eff_w = sum((0.95 if ord(ch) > 127 else 0.55) * font_pt / 72.0 for ch in vis_sub)
+            nlines = max(1, int(eff_w / w_in) + (1 if eff_w > w_in and (eff_w % w_in) > 0.02 else 0))
+            total_h += nlines * (font_pt * ls / 72.0)
+        total_h += sa_in
+    return min(h_in, max(total_h + 0.06, 0.16 if total_h > 0 else 0.0))
+
+
+def check_layout_craftsmanship(prs) -> list[Issue]:
+    """L1-19: Detect double horizontal rules (<0.28in apart), hollow panel boxes, and content-aware whitespace imbalance."""
+    issues: list[Issue] = []
+    sw = prs.slide_width / 914400.0
+    for s_idx, slide in enumerate(prs.slides, start=1):
+        hrules: list[tuple[float, float, float]] = []  # (y, x0, x1)
+        has_footer_rule = False
+        is_toc_slide = False
+        has_structured_body = False
+        body_spans: list[tuple[float, float]] = []  # content-aware (y0, y1) inside body canvas [1.22, 6.42]
+        bg_panels: list[tuple[float, float, float, float]] = []  # light-fill or outline-only panel/callout rects
+        body_text_boxes: list[tuple[float, float, float, float, float]] = []  # (x0, y0, x1, y1, filled_h)
+
+        for sh in _iter_shapes_flat(slide.shapes):
+            x0 = sh.left / 914400.0
+            y0 = sh.top / 914400.0
+            w = sh.width / 914400.0
+            h = sh.height / 914400.0
+            x1 = x0 + w
+            y1 = y0 + h
+            txt = shape_text(sh)
+            vis_txt = _visible_text(txt)
+            if getattr(sh, 'name', '') == 'toc-jump':
+                is_toc_slide = True
+            if w >= 8.0 and h <= 0.06 and abs(y0 - 6.89) <= 0.12:
+                has_footer_rule = True
+            if w >= sw * 0.25 and h <= 0.055:
+                hrules.append((y0 + h / 2.0, x0, x1))
+            elif getattr(sh, 'has_table', False) and w >= sw * 0.25:
+                hrules.append((y0, x0, x1))
+
+            if not (1.22 <= y0 < 6.40 and y1 <= 6.48 and w >= 0.25):
+                continue
+
+            if getattr(sh, 'has_table', False):
+                has_structured_body = True
+                body_spans.append((max(1.22, y0), min(6.42, y1)))
+            elif sh.shape_type == 13:  # picture
+                has_structured_body = True
+                body_spans.append((max(1.22, y0), min(6.42, y1)))
+            elif sh.shape_type == 1 and h >= 0.15:  # auto-shape rect/bar
+                lum = _shape_fill_luminance(sh)
+                has_ln = _shape_has_visible_line(sh)
+                if lum is None and not has_ln:
+                    # Invisible no-fill/no-line rect: NEVER count as content!
+                    pass
+                elif w >= 2.8 and h >= 0.65 and ((lum is not None and lum >= 0.85) or (lum is None and has_ln)):
+                    # Light-fill OR outline-only surface panel/callout: check for hollow interior; never count raw box as filled content
+                    has_structured_body = True
+                    bg_panels.append((x0, y0, x1, y1))
+                elif not vis_txt and lum is not None and lum < 0.85:
+                    # Colored chart bar / diagram box
+                    has_structured_body = True
+                    body_spans.append((max(1.22, y0), min(6.42, y1)))
+            if getattr(sh, 'has_text_frame', False) and vis_txt and h >= 0.14:
+                filled_h = _estimate_rendered_text_h(sh)
+                if filled_h > 0:
+                    anchor = getattr(sh.text_frame, 'vertical_anchor', None)
+                    if anchor == MSO_ANCHOR.MIDDLE:
+                        cy = (y0 + y1) / 2.0
+                        ty0 = max(1.22, cy - filled_h / 2.0)
+                        ty1 = min(6.42, cy + filled_h / 2.0)
+                    else:
+                        ty0 = max(1.22, y0)
+                        ty1 = min(6.42, y0 + filled_h + 0.10)
+                    body_spans.append((ty0, ty1))
+                    body_text_boxes.append((x0, ty0, x1, ty1, filled_h))
+
+        # 1. Double horizontal rule detection (< 0.28in apart)
+        hrules.sort(key=lambda t: t[0])
+        double_hit = False
+        for i in range(len(hrules)):
+            ya, ax0, ax1 = hrules[i]
+            for j in range(i + 1, len(hrules)):
+                yb, bx0, bx1 = hrules[j]
+                dy = yb - ya
+                if dy >= 0.28:
+                    break
+                if dy > 0.015:
+                    ov = min(ax1, bx1) - max(ax0, bx0)
+                    if ov >= 2.5:
+                        issues.append(
+                            Issue(
+                                'FAIL',
+                                'L1-19',
+                                s_idx,
+                                f'水平罫線が二重に近接しています（y={ya:.2f}in と y={yb:.2f}in、間隔 {dy:.2f}in < 0.28in）',
+                            )
+                        )
+                        double_hit = True
+                        break
+            if double_hit:
+                break
+
+        # 2. Hollow panel/callout check (light-fill rect >= 1.80in tall with < 32% vertical text fill)
+        if not is_toc_slide and s_idx > 1:
+            for rx0, ry0, rx1, ry1 in bg_panels:
+                rh = ry1 - ry0
+                if rh < 1.80:
+                    continue
+                inner_bots: list[float] = []
+                inner_tops: list[float] = []
+                for tx0, ty0, tx1, ty1, _ in body_text_boxes:
+                    cx = (tx0 + tx1) / 2.0
+                    cy = (ty0 + ty1) / 2.0
+                    if rx0 <= cx <= rx1 and ry0 <= cy <= ry1:
+                        inner_tops.append(ty0)
+                        inner_bots.append(ty1)
+                if inner_tops:
+                    used_h = max(inner_bots) - min(inner_tops)
+                    fill_ratio = used_h / rh
+                    if fill_ratio < 0.32:
+                        issues.append(
+                            Issue(
+                                'FAIL',
+                                'L1-19',
+                                s_idx,
+                                f'パネル／要点枠の内部が過度に空洞です（高さ{rh:.2f}inに対し本文充填率 {fill_ratio * 100:.0f}% < 32%）',
+                            )
+                        )
+                        break
+
+        # 3. Content-aware whitespace balance check (applies to rendered deck body slides with footer rule)
+        if has_footer_rule and not is_toc_slide and s_idx > 1 and body_spans:
+            body_spans.sort()
+            merged: list[list[float]] = [[body_spans[0][0], body_spans[0][1]]]
+            for y0, y1 in body_spans[1:]:
+                if y0 <= merged[-1][1] + 0.08:
+                    merged[-1][1] = max(merged[-1][1], y1)
+                else:
+                    merged.append([y0, y1])
+            for a, b in zip(merged, merged[1:]):
+                gap = b[0] - a[1]
+                if gap > 1.35:
+                    issues.append(
+                        Issue(
+                            'FAIL',
+                            'L1-19',
+                            s_idx,
+                            f'本文ブロック間に過大な空白帯（{gap:.2f}in）が生じています（下端固定ではなく直下配置してください）',
+                        )
+                    )
+                    break
+            max_bot = merged[-1][1]
+            trailing_in = max(0.0, 6.38 - max_bot)
+            blank_ratio = trailing_in / (6.38 - 1.28)
+            if (has_structured_body and blank_ratio > 0.54) or trailing_in > 2.65:
+                issues.append(
+                    Issue(
+                        'FAIL',
+                        'L1-19',
+                        s_idx,
+                        f'本文下部の空白比率が過大です（下部余白 {trailing_in:.2f}in / {blank_ratio * 100:.0f}%）。縦配分または補足要素を見直してください',
+                    )
+                )
     return issues
 
 
@@ -1439,10 +2713,23 @@ def run_selftest() -> int:
         c2 = s2.shapes.add_textbox(Inches(0.6), Inches(1.5), Inches(11.0), Inches(1.2))
         c2.text_frame.text = '営業利益率は+7.9pt（+1.2億円）の改善を見込んでおります。'
         tbl2 = s2.shapes.add_table(2, 2, Inches(0.6), Inches(3.2), Inches(5.0), Inches(1.2))
+        from lxml import etree as _et
+        from pptx.oxml.ns import qn as _qn
+        _tPr = tbl2.table._tbl.tblPr
+        _sid = _tPr.find(_qn('a:tableStyleId'))
+        if _sid is not None:
+            _tPr.remove(_sid)
         for r_idx, vals in enumerate([('項目', '金額（百万円）'), ('売上原価', '120')]):
             for c_idx, v in enumerate(vals):
                 cell = tbl2.table.cell(r_idx, c_idx)
                 cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                _tcPr = cell._tc.get_or_add_tcPr()
+                for _side in ('a:lnL', 'a:lnR'):
+                    _old = _tcPr.find(_qn(_side))
+                    if _old is not None:
+                        _tcPr.remove(_old)
+                    _ln = _et.SubElement(_tcPr, _qn(_side))
+                    _et.SubElement(_ln, _qn('a:noFill'))
                 rr = cell.text_frame.paragraphs[0].add_run()
                 rr.text = v
                 rr.font.size = Pt(10.5)
@@ -1625,7 +2912,24 @@ def run_selftest() -> int:
                 continue
             raise AssertionError(invalid)
 
-        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues; L1-07 parser ok; L1-12 actor/continuation/repetition checks ok; L1-13 reading order checks ok; L1-14 approved copy checks ok)')
+        # L1-15 / L1-19 built-in selftest checks
+        l15_facts = {'F1': {'id': 'F1', 'number': 60, 'unit': '件', 'value': '60件'}}
+        l15_pages = [{
+            'page': 2, 'role': '事実', 'title': '全国99,999施設', 'message': '基準は9999〜20時間',
+            'bullets': [], 'fact_ids': ['F1'],
+            'visual': {'type': '表', 'table': {'headers': ['項目', '単価'], 'rows': [{'cells': ['A', '1枚9999円']}]}},
+        }]
+        l15_hits = [i for i in prose_number_issues(l15_pages, l15_facts) if i.severity == 'FAIL']
+        assert len(l15_hits) >= 3, f'L1-15 selftest failed: {l15_hits}'
+        l19_prs = Presentation()
+        l19_prs.slide_width = Inches(13.333)
+        l19_prs.slide_height = Inches(7.5)
+        l19_s = l19_prs.slides.add_slide(l19_prs.slide_layouts[6])
+        l19_s.shapes.add_shape(1, Inches(0.55), Inches(1.20), Inches(4.5), Inches(0.015))
+        l19_s.shapes.add_shape(1, Inches(0.55), Inches(1.30), Inches(4.5), Inches(0.04))
+        assert any(i.rule == 'L1-19' and i.severity == 'FAIL' for i in check_layout_craftsmanship(l19_prs))
+
+        print(f'selftest ok (bad: {sevs["FAIL"]} FAIL / {sevs["WARN"]} WARN covering {sorted(rules_hit)}; clean: 0 issues; L1-07 parser ok; L1-12/L1-13/L1-14/L1-15/L1-18/L1-19 checks ok)')
         return 0
 
 
@@ -1691,10 +2995,21 @@ def main() -> int:
                     q_map = {q['id']: q for q in ev.get('questions', [])}
                     st = inp_doc.get('data', {}).get('story') or doc.get('data', {}).get('story') or {}
                     c_map = {c['id']: c for c in st.get('claims', [])}
-                    issues.extend(prose_number_issues(doc['data']['pages'], f_map, q_map, c_map))
+                    is_v2_ev = (
+                        doc.get('schema_version') == '2.0'
+                        or inp_doc.get('schema_version') == '2.0'
+                        or any(k in ev for k in ('domain_pack', 'orientation', 'scope_decisions', 'cross_links'))
+                    )
+                    issues.extend(prose_number_issues(doc['data']['pages'], f_map, q_map, c_map, evidence=ev, strict_bullets=is_v2_ev))
+                    issues.extend(editorial_text_integrity_issues(doc['data']['pages'], evidence=ev, gaps=doc.get('data', {}).get('gaps')))
                     issues.extend(headline_chart_issues(doc['data']['pages'], f_map))
             except (ValueError, KeyError, OSError) as exc:
-                issues.append(Issue('FAIL', 'L1-14', 0, str(exc)))
+                msg_e = str(exc)
+                m_rule = re.search(r'\[(L1-\d+)\]\s*p\.(\d+):\s*(.+)', msg_e)
+                if m_rule:
+                    issues.append(Issue('FAIL', m_rule.group(1), int(m_rule.group(2)), m_rule.group(3)))
+                else:
+                    issues.append(Issue('FAIL', 'L1-14', 0, msg_e))
     if args.approved_copy is not None:
         try:
             with open(args.approved_copy, encoding='utf-8') as source:
