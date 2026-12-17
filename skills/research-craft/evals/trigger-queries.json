@@ -1,5 +1,13 @@
 [
   {
+    "query": "新しく資料を作りたい。まずは調べて整理するところからPowerPointまで進めて。",
+    "should_trigger": true
+  },
+  {
+    "query": "ある企業について調べて、自分用の理解資料と役員向けの説明資料を作りたい。",
+    "should_trigger": true
+  },
+  {
     "query": "調査と自分用の資料だけを進めたい。追加で調べる問いを戻して。",
     "should_trigger": true
   },

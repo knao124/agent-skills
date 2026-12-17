@@ -1,11 +1,22 @@
 ---
 name: research-craft
 license: MIT
-description: Use this skill when the user requests the following. 調査と理解用資料の作成、または説明の検討と資料化を並行して進める。複数の成果物について、担当、合意内容、変更の影響、残る作業を管理する。
+description: Use this skill when the user requests the following. 新しく資料を作りたい、テーマや企業を調べて理解用資料・説明用資料まで作りたい、または調査と資料化・複数成果物の進行をまとめて進めたいときの総合窓口（親スキル）。依頼内容に応じて配下スキル（ssot-craft / understanding-deck / storyline-craft / explanation-deck / pptx-craft）を自動で振り分け、必要な範囲だけを組み合わせて担当・版・合意内容・変更の影響を管理する。
 ---
 # 依頼された範囲で成果物を組み合わせる
 
-`data.runs`に実際に使った入力と成果物の版を残し、`deliveries`で依頼者へ渡すものを指定する。各成果物と進行表を返す。個別の作業はそれぞれ単独で完結する。
+資料作成や調査の依頼を受けたときの **総合窓口（親スキル）**。まず依頼の種類に応じて必要な子スキルだけを振り分け、単発作業なら不要な工程や進行管理を挟まずに直接実行する。複数成果物を扱う場合は、`data.runs`に実際に使った入力と成果物の版を残し、`deliveries`で依頼者へ渡すものを指定し、各成果物と進行表を返す。個別の作業はそれぞれ単独で完結する。
+
+## 最初の振り分け（迷ったらここから決める）
+
+| ユーザーの依頼 | 進め方（使うスキル） |
+|---|---|
+| 企業やテーマを調べて、事実整理・理解用資料・説明用資料まで一気通貫で作りたい | `research-craft` が進行管理しながら、`ssot-craft` → `understanding-deck` → `storyline-craft` → `explanation-deck` のうち依頼された範囲だけを組み合わせる |
+| 調査や事実台帳・ローカルWebだけ作りたい | `ssot-craft` を単独で使う |
+| 調査結果や原資料から自分用の理解・抜け漏れ確認資料だけ作りたい | `understanding-deck` を単独で使う |
+| 聞き手ごとの説明の筋・反論・口頭練習だけ整えたい | `storyline-craft` を単独で使う |
+| 確定原稿や合意済みの主張から、報告・提案・意思決定用のPowerPointだけ作りたい | `explanation-deck` を単独で使う |
+| 手元のメモから単発でPowerPointを作りたい、または既存PPTXの部分修正・図表作成・PDF変換・品質検査だけしたい | `pptx-craft` を単独で使う（不要な調査や進行表を挟まない） |
 
 ## 記入するファイル
 
