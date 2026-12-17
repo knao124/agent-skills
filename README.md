@@ -42,7 +42,7 @@ skills/
 | `gcloud-repo-config` | repo ごとの `gcloud` named configuration を安全に初期設定、検証、利用する | repo 固有の `gcloud` named configuration、`.codex/gcloud.local.toml`、`CLOUDSDK_ACTIVE_CONFIG_NAME`、service account impersonation の設定や利用を頼まれたとき |
 | `issue-commander` | T3 Codeで親イシューの依存関係を整理し、役割ごとにモデルを割り当てて作業スレッドを調整する | 親イシューの司令塔、サブイシューの並行進行、担当スレッド間の引き継ぎや進捗確認を頼まれたとき |
 | `meeting-minutes` | 会議録画・文字起こし・会議ツールURLから共有用の日本語議事録を作る | Notta/Zoom/Teams/Google Meet等の録画や文字起こしから、議事・決定内容・TODOつき議事録を頼まれたとき |
-| `research-craft` | 調査と資料の版、担当、差し戻し、合意内容を管理する | 調査と資料作成を並行し、複数の相手に説明するとき |
+| `research-craft` | **親スキル（資料作成・調査の総合窓口）**。依頼内容に応じて配下5スキルを振り分け、複数成果物の版・担当・差し戻し・合意内容を管理する | 新しく資料を作りたい、調べて資料化したい、調査と資料作成を並行・複数相手に説明するとき（迷ったらまずこれ） |
 | `ssot-craft` | 問いと原典を調査ツリーに整理し、事実台帳とローカルWebを作る | 一般調査、企業分析、訂正・反証の照合、未解決の問いの整理 |
 | `understanding-deck` | 事実と疑問をツリー目次からたどれるPPTX、PDF、Markdownを作る | 調査結果の把握、PL比較、原資料の確認 |
 | `storyline-craft` | 聞き手ごとに主張、反論、留保と撤回条件を整理する | 本人の考察の言語化、説明順の検討、口頭練習 |
@@ -183,7 +183,7 @@ Codexで毎回適用する場合は、インストール後に`~/.codex/AGENTS.m
 
 ### 調査と説明、PowerPoint
 
-複数の成果物を扱う場合は[調査と説明の進行管理](skills/research-craft/SKILL.md)で受け渡しと版を管理する。単独の依頼には該当する1本だけを使える。作業用YAMLはエージェントが作成する。
+迷ったらまず親スキル [research-craft](skills/research-craft/SKILL.md) から始める（依頼内容に応じて `ssot-craft` / `understanding-deck` / `storyline-craft` / `explanation-deck` / `pptx-craft` を自動で振り分け、複数成果物の版と受け渡しを管理する）。手元メモからの単発スライド作成・既存PPTX修正・検査だけなら [pptx-craft](skills/pptx-craft/SKILL.md) を直接使える。作業用YAMLはエージェントが作成する。
 
 [要求と検証の対応表](tests/requirements.yaml)と[回帰テスト](tests/test_research.py)で、子の単独実行、版の受け渡し、PL、原文抜粋、納品物を確認できる。LibreOffice、Noto Sans JP、pdffontsを用意して次を実行する。
 
