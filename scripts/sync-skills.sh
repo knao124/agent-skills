@@ -21,6 +21,7 @@ SKILLS=(
   explanation-deck
   pptx-craft
   ssot-retro
+  skill-evolve
 )
 
 RAW_TARGETS=(

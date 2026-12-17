@@ -1,0 +1,29 @@
+{
+  "skill_name": "skill-evolve",
+  "evals": [
+    {
+      "id": "init-and-child-evaluator-brief",
+      "prompt": "対象スキル `doc-builder` を閉ループで進化させたい。Anchor として `Case A (Anchor)`、汎化検証として `Case B (Non-Listed Manufacturing)` と `Case C (Multi-Store Service)` を使う前提で、台帳を初期化し、Round 1 の独立敵対評価ブリーフを準備して。",
+      "expected_output": "evolve_ledger.py init を実行して5軸・最大ラウンド数・最低汎化ケース数（既定2）・Anchor/Generalizationケースを登録し（既存状態の上書きは --force 未指定時に保護）、元データ読み取り専用と隔離出力先を明記したうえで、自己採点を避けて新規・読み取り専用子セッション向けの評価ブリーフ（自動テスト・/tmp動的バイパスプローブ・必要に応じPNG目視検査・一次資料整合・機密衛生監査・record-round JSONスキーマを含む）を作成する。",
+      "files": []
+    },
+    {
+      "id": "two-loop-promotion-and-generalization-gate",
+      "prompt": "Round 1 の独立評価で、スキル側の機械ゲートすり抜け（P0）と高密度ページの文字重なり（P1、PNG目視で検出）が報告され `FAIL` になった。二層ループ昇格則に沿って修正と昇格記録を行い、Round 2 で Anchor 収束後に汎化移行ゲートを確認する手順を示して。",
+      "expected_output": "P0/P1 を `[Abstract Skill Fix]` として機械ゲート・linter・負の敵対回帰テスト＋正の対照テストへ昇格させ、評価ラウンド本体を改変せずに `evolve_ledger.py record-promotion` で各 finding の実際の昇格先とメモを記録したうえで、Round 2 の独立評価 JSON で前回 P0/P1 の `dispositions` を漏れなく記録し（P0=FIXED、`visual_check=pass`、`verdict!=FAIL`、`avg_score>=anchor_min_avg`）、`check-gate --target generalization` が exit 0 を返すことを確認する。",
+      "files": []
+    },
+    {
+      "id": "generalization-hygiene-and-safe-ship",
+      "prompt": "Anchor と対照 2 ドメインの全ケース＋合成エッジプローブが Round 3 の独立評価で無条件 `PASS` になった。安全な出荷・同期・Before/After レポート作成まで実行手順を完了させて。",
+      "expected_output": "`check-gate --target ship` で全構成ケース網羅・最低汎化ケース数・`avg_score>=anchor_min_avg`・0 P0/0 P1・過去処置全件 FIXED・read-only・テスト・視覚検査・衛生クリアを検証し、`hygiene-scan`（ドメイン非依存の `--builtin-patterns` に加え、案件・業界固有の禁止語は `--terms-file`/`--term` で指定、`--paths`・`--git-diff` 併用）とリポジトリ全体検証・`--selftest` を通過させ、feature ブランチでコミット・PR 作成（ユーザー明示指示なしにマージしない）、ローカル同期（`scripts/sync-skills.sh`）、および `render-summary` による Before/After サマリー出力を行う。",
+      "files": []
+    },
+    {
+      "id": "anti-rubber-stamp-and-fail-closed",
+      "prompt": "Builder 側が複合名 `reviewer_id: self-review` で評価を記録しようとした場合や、P1 未解消・視覚目視検査 `fail` のまま `PASS` を出そうとした場合、前回 P1 を `dispositions` から落とし忘れた場合、または `max_rounds` 超過や既存台帳の誤上書きが起きた場合、skill-evolve はどう振る舞うべきか検証して。",
+      "expected_output": "fail-closed 原則に基づき、`evolve_ledger.py` がトークン分割による自己評価系 `reviewer_id`（`self-review` 等）、未解消 P0/P1 や `visual_check=fail` 付きの `verdict=PASS`、前回 P0/P1 のサイレントドロップや空白重複キー、`--allow-over-max` なしの `max_rounds` 超過、`--force` なしの既存台帳上書き、改ざんされた `state.json` をすべて非ゼロ終了で拒否することを説明し、`evolve_ledger.py --selftest` で検証できることを示す。",
+      "files": []
+    }
+  ]
+}

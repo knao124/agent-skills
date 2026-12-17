@@ -52,6 +52,7 @@ skills/
 | `publish-to-public` | ローカルHTMLを `knao124/public` に配置し、index/README導線更新、push、公開URL検証まで行う | HTMLを公開して、これを公開して、publicに公開、GitHub Pagesに載せて、と頼まれたとき |
 | `reading-note` | 本やPDFを初見者の入口質問、ロジックツリー詳細、重要主張台帳、重要概念台帳、自己テスト、差分監査で精読代替ノート化する | 精読ノート、読書ノート、論理復元、本/PDFを深く理解したい、そもそも用語、ロジックツリー、登場概念・理解ゴール・本との差分監査を頼まれたとき |
 | `requirements-doc-format` | 要件定義書の標準章立て、4観点、プロトタイプ/要件定義のフォルダ規約で作成・監査する | 要件定義書の作成・修正・監査、docs convention、v5フォーマット、001はprototyping/002は要件定義の明記を頼まれたとき |
+| `skill-evolve` | 実データ3層ベンチマークと独立・読み取り専用の子セッション敵対評価でAgent Skillを自律反復進化させ、欠陥を機械ゲート・テストへ昇格してPASSまで仕上げる | スキルを自律ループで進化、独立レビューと複数案件ベンチマークでPASSまで磨く、汎化検証と機密スキャン付きでスキル改修を頼まれたとき |
 | `slack-daily-report` | `agent-slack` で指定 workspace の自分の投稿を取得し、日報用の raw table と日時サマリを作る | Slack投稿から日報、作業時間つきの表、Slack/git/calendar統合前のrawデータ作成を頼まれたとき |
 | `ssot-retro` | Claude Code・Codex・Antigravity横断で `ssot-craft` セッションの詰まりや第一原理監査の発見を抽出し、脱色・抽象化して汎用/会社専用ルールと改善台帳を更新する | 過去のSSOT×口頭試問セッションの振り返り、監査観点や `render_views.py` 検査のルール化、改善台帳の更新を頼まれたとき |
 | `teamspirit-monthly-attendance` | ローカル設定を使い、TeamSpirit/Salesforce の月次勤怠時刻修正と工数割合登録を console script で厳密に支援する | TeamSpirit 勤怠表、勤怠時刻修正申請、承認申請、工数割合、Chrome/Console 自動化を頼まれたとき |
@@ -85,6 +86,7 @@ gh skill preview knao124/agent-skills pptx-retro
 gh skill preview knao124/agent-skills publish-to-public
 gh skill preview knao124/agent-skills reading-note
 gh skill preview knao124/agent-skills requirements-doc-format
+gh skill preview knao124/agent-skills skill-evolve
 gh skill preview knao124/agent-skills slack-daily-report
 gh skill preview knao124/agent-skills research-craft
 gh skill preview knao124/agent-skills ssot-craft
@@ -119,6 +121,7 @@ gh skill install knao124/agent-skills pptx-retro --agent codex --scope user
 gh skill install knao124/agent-skills publish-to-public --agent codex --scope user
 gh skill install knao124/agent-skills reading-note --agent codex --scope user
 gh skill install knao124/agent-skills requirements-doc-format --agent codex --scope user
+gh skill install knao124/agent-skills skill-evolve --agent codex --scope user
 gh skill install knao124/agent-skills slack-daily-report --agent codex --scope user
 gh skill install knao124/agent-skills research-craft --agent codex --scope user
 gh skill install knao124/agent-skills ssot-craft --agent codex --scope user
@@ -150,6 +153,7 @@ gh skill install knao124/agent-skills ssot-craft --agent claude-code --scope use
 gh skill install knao124/agent-skills understanding-deck --agent claude-code --scope user
 gh skill install knao124/agent-skills storyline-craft --agent claude-code --scope user
 gh skill install knao124/agent-skills explanation-deck --agent claude-code --scope user
+gh skill install knao124/agent-skills skill-evolve --agent claude-code --scope user
 gh skill install knao124/agent-skills ssot-retro --agent claude-code --scope user
 ```
 

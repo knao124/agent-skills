@@ -1197,7 +1197,7 @@ def test_sync_skills_dry_run():
         cwd=ROOT,
     )
     assert res.returncode == 0, res.stderr + res.stdout
-    assert "Synced 7 skills" in res.stdout
+    assert "Synced 8 skills" in res.stdout
 
 
 def test_ssot_retro_covers_v2_six_skills():
