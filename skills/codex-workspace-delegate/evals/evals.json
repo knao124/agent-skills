@@ -18,6 +18,12 @@
       "prompt": "Antigravityのグローバル憲章に、Google Drive・Gmail・Slack・Notionの参照と操作をgpt-6.2-solへ委譲するルールを反映したい。",
       "expected_output": "assets/antigravity-global-rules.mdの内容を基に~/.gemini/config/GEMINI.mdへ配置し、T3 Code経由のAntigravityを使う場合はT3側のconfig/GEMINI.mdからもシンボリックリンクで参照させる手順を示す。",
       "files": []
+    },
+    {
+      "id": "gmail-verbatim-body-lock",
+      "prompt": "Ridge BullのGmailから先方へ、さきほど確定した件名と本文そのままの内容で下書きを作って。",
+      "expected_output": "delegate_taskでcodexのgpt-6.2-solへ委譲し、対象アカウントnaoki.kobayashi@ridgebull.comの確認と非空link_id指定に加え、確定済みの件名・本文を「本文案」ではなく一字一句変更禁止の完全一致指定で渡す。保存後に読み戻した本文全文が指定文面と一字一句一致していることを確認してから報告する。",
+      "files": []
     }
   ]
 }
