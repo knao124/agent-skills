@@ -1275,6 +1275,92 @@ def check_visual(v, e):
             "DISPLAY",
             "図表の表示値",
         )
+    if v.get("short_labels") is not None:
+        need(
+            len(v["short_labels"]) == len(v.get("series", [])),
+            "SERIES",
+            "short_labels の件数が series と一致しません",
+        )
+    if v.get("bar_tones") is not None:
+        need(
+            len(v["bar_tones"]) == len(v.get("series", [])),
+            "SERIES",
+            "bar_tones の件数が series と一致しません",
+        )
+    if v.get("reference_line") is not None:
+        rl = v["reference_line"]
+        need(bool(v.get("series")), "SERIES", "reference_line には series が必要です")
+        need(
+            not isinstance(rl.get("value"), bool) and math.isfinite(float(rl["value"])),
+            "NUMBER",
+            "reference_line.value は有限数値である必要があります",
+        )
+        s_vals = [float(x["number"]) for x in series]
+        lo_v, hi_v = min(s_vals), max(s_vals)
+        ref_v = float(rl["value"])
+        scale_ref = max(hi_v - lo_v, abs(hi_v), abs(lo_v), 1.0)
+        need(
+            (lo_v - 1.5 * scale_ref <= ref_v <= hi_v + 0.75 * scale_ref)
+            and (lo_v < 0.0 or ref_v >= 0.0),
+            "NUMBER",
+            f"reference_line.value ({ref_v:g}) が系列範囲 [{lo_v:g}, {hi_v:g}] から大きく逸脱しています",
+        )
+    if v.get("kpi_strip") is not None:
+        need(2 <= len(v["kpi_strip"]) <= 4, "KPI", "kpi_strip は 2〜4 項目で指定してください")
+    if v.get("table") is not None:
+        tbl = v["table"]
+        ncols = len(tbl.get("headers", []))
+        need(2 <= ncols <= 8, "TABLE", "table.headers は 2〜8 列で指定してください")
+        if tbl.get("col_widths") is not None:
+            need(
+                len(tbl["col_widths"]) == ncols
+                and all(not isinstance(w, bool) and float(w) > 0 for w in tbl["col_widths"]),
+                "TABLE",
+                "table.col_widths は headers と同数の正値である必要があります",
+            )
+        if tbl.get("aligns") is not None:
+            need(
+                len(tbl["aligns"]) == ncols,
+                "TABLE",
+                "table.aligns の列数が headers と一致しません",
+            )
+        need(bool(tbl.get("rows")), "TABLE", "table.rows は 1 行以上必要です")
+        def _has_visible_text(val) -> bool:
+            return bool(re.sub(r"[\s\u200b-\u200f\u2060\ufeff]+", "", str(val)))
+
+        for r_idx, row in enumerate(tbl["rows"], 1):
+            cells = row.get("cells", [])
+            need(
+                len(cells) == ncols,
+                "TABLE",
+                f"table.rows[{r_idx}] の列数が headers ({ncols}) と一致しません",
+            )
+            for c_idx, cell in enumerate(cells, 1):
+                if isinstance(cell, dict):
+                    ct = str(cell.get("text", ""))
+                    need(
+                        _has_visible_text(ct),
+                        "TABLE",
+                        f"table.rows[{r_idx}].cells[{c_idx}] が空です（意図的な空欄は「—」等を明示してください）",
+                    )
+                    if "sub" in cell:
+                        need(
+                            _has_visible_text(cell["sub"]),
+                            "TABLE",
+                            f"table.rows[{r_idx}].cells[{c_idx}].sub が空です",
+                        )
+                else:
+                    need(
+                        _has_visible_text(cell),
+                        "TABLE",
+                        f"table.rows[{r_idx}].cells[{c_idx}] が空です（意図的な空欄は「—」等を明示してください）",
+                    )
+    if v.get("panels") is not None:
+        need(2 <= len(v["panels"]) <= 3, "PANEL", "panels は 2〜3 列で指定してください")
+        for p_idx, pan in enumerate(v["panels"], 1):
+            need(bool(pan.get("items")), "PANEL", f"panels[{p_idx}].items が空です")
+    if v.get("callout") is not None:
+        need(bool(v["callout"].get("items")), "CALLOUT", "callout.items が空です")
     if "source_id" in v:
         k = v["source_id"]
         check_fk([k], s, "excerpt")

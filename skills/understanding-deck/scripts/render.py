@@ -10,7 +10,18 @@ import _fact_deck_primitives as prim
 import pymupdf as pdf
 from check_fact_pages import check_navigation, flat
 from contract import index, need
-from deck_lib import arguments, box, cover, detail, footer, notice, presentation, save
+from deck_lib import (
+    arguments,
+    box,
+    cover,
+    detail,
+    footer,
+    notice,
+    presentation,
+    render_rich_message,
+    save,
+    visual_markdown,
+)
 from financial import render as financial
 from paginate import sections
 from pptx.oxml.ns import qn
@@ -162,7 +173,7 @@ def main():
                 )
                 if x
             )
-            cover(slide, p, b, meta_line=meta_line)
+            cover(slide, p, b, meta_line=meta_line, total_pages=len(pages))
             add_bookmark(1, p["title"], n)
             continue
         key = p["branch_id"]
@@ -207,18 +218,41 @@ def main():
         crumbs[n] = _format_breadcrumb(grp["code"], br, chain, p["position"], p["title"])
         add_bookmark(grp["depth"] + 2, crumbs[n] + "　" + p["badge"], n)
         md.extend([crumbs[n], p["badge"]])
-        box(slide, 0.55, 0.11, 10.35, 0.32, crumbs[n], 11, True)
-        color = prim.BLUE if p["badge"] == "事実" else prim.AMBER
-        prim.add_rect(slide, 11.66, 0.12, 1.12, 0.32, fill_hex=color)
-        box(slide, 11.66, 0.12, 1.12, 0.32, p["badge"], 11, True, prim.WHITE, center=True)
-        box(slide, 0.55, 0.52, 12.2, 0.53, p["message"], 20, True)
-        prim.add_hline(slide, 0.55, 1.07, 12.22)
+        # Styled 2-tone header breadcrumb (path in Steel Blue + current title in Deep Navy Bold)
+        crumb_txt = crumbs[n]
+        c_pt = prim.fit_pt(crumb_txt, 10.35, 10.5, True, min_pt=7.8)
+        if "› " in crumb_txt:
+            prefix, tail = crumb_txt.rsplit("› ", 1)
+            crumb_runs = [(prefix + "› ", c_pt, True, prim.TEXT_MUTED), (tail, c_pt, True, prim.NAVY)]
+        else:
+            crumb_runs = [(crumb_txt, c_pt, True, prim.NAVY)]
+        prim.add_textbox(
+            slide, 0.55, 0.09, 10.35, 0.32,
+            [{"runs": crumb_runs, "align": prim.PP_ALIGN.LEFT}],
+            vertical_anchor=prim.MSO_ANCHOR.MIDDLE, word_wrap=False,
+        )
+        color = prim.OXFORD_BLUE if p["badge"] == "事実" else prim.AMBER
+        prim.add_rect(slide, 11.66, 0.10, 1.12, 0.30, fill_hex=color)
+        box(slide, 11.66, 0.10, 1.12, 0.30, p["badge"], 10.5, True, prim.WHITE, center=True)
+        render_rich_message(
+            slide, 0.55, 0.45, 12.22, 0.72, p["message"], p.get("emphasis"), max_pt=16.5, min_pt=11.0
+        )
         v = p["visual"]
+        has_editorial = any(v.get(k) for k in ("kpi_strip", "table", "panels", "callout"))
+        top_has_own_rule = bool(
+            has_editorial
+            or v["type"] in ("商流", "時系列", "棒", "折れ線", "構成比")
+        )
+        if not top_has_own_rule:
+            prim.add_hline(slide, 0.55, 1.20, 12.22, color_hex=prim.NAVY, thickness_pt=0.9)
         if v["type"] in ("通期PL", "上期費用構成", "部門利益増減"):
-            box(slide, 0.55, 1.12, 12.2, 0.31, "　".join(p["bullets"]), 11)
+            if p["bullets"]:
+                box(slide, 0.55, 1.25, 12.2, 0.28, "　".join(p["bullets"]), 10.5, False, prim.SLATE_DARK)
             md.extend(financial(slide, v, [facts[k] for k in v["series"]]))
         else:
-            detail(slide, p, e, assets, 1.65)
+            body_top = 1.28 if top_has_own_rule else 1.64
+            detail(slide, p, e, assets, body_top)
+            md.extend(visual_markdown(v))
         ids = []
         for k in p["fact_ids"]:
             f = facts[k]
@@ -246,7 +280,7 @@ def main():
             f"{title}　{rev}　{'・'.join(locs)}"
             for (title, rev), locs in grouped.items()
         ]
-        footer(slide, p, b, _fit_sources(refs))
+        footer(slide, p, b, _fit_sources(refs), total_pages=len(pages))
         dest = returns[n]
         rect = (10.13, 6.47, 2.65, 0.32)
         back = box(slide, *rect, f"目次に戻る　p.{dest}", 10, True, prim.BLUE, right=True)

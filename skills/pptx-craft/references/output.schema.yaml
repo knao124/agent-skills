@@ -328,11 +328,218 @@ $defs:
               pattern: \S
             highlight:
               type: boolean
+      layout:
+        type: string
+        enum:
+        - auto
+        - split
+        - stack
+      short_labels:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          pattern: \S
+      bar_tones:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          enum:
+          - default
+          - accent
+          - risk
+          - muted
+      reference_line:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - label
+        properties:
+          value:
+            type: number
+          label:
+            type: string
+            pattern: \S
+          tone:
+            type: string
+            enum:
+            - default
+            - accent
+            - risk
+      kpi_strip:
+        type: array
+        minItems: 2
+        maxItems: 4
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - value
+          properties:
+            label:
+              type: string
+              pattern: \S
+            value:
+              type: string
+              pattern: \S
+            sub:
+              type: string
+              pattern: \S
+            tone:
+              type: string
+              enum:
+              - default
+              - accent
+              - risk
+      table:
+        type: object
+        additionalProperties: false
+        required:
+        - headers
+        - rows
+        properties:
+          title:
+            type: string
+            pattern: \S
+          tag:
+            type: string
+            pattern: \S
+          headers:
+            type: array
+            minItems: 2
+            maxItems: 8
+            items:
+              type: string
+              pattern: \S
+          col_widths:
+            type: array
+            minItems: 2
+            maxItems: 8
+            items:
+              type: number
+              exclusiveMinimum: 0
+          aligns:
+            type: array
+            minItems: 2
+            maxItems: 8
+            items:
+              type: string
+              enum:
+              - l
+              - c
+              - r
+          rows:
+            type: array
+            minItems: 1
+            maxItems: 12
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - cells
+              properties:
+                cells:
+                  type: array
+                  minItems: 2
+                  maxItems: 8
+                  items:
+                    anyOf:
+                    - type: string
+                      pattern: \S
+                    - type: object
+                      additionalProperties: false
+                      required:
+                      - text
+                      properties:
+                        text:
+                          type: string
+                          pattern: \S
+                        sub:
+                          type: string
+                          pattern: \S
+                        bold:
+                          type: boolean
+                        tone:
+                          type: string
+                          enum:
+                          - default
+                          - accent
+                          - risk
+                          - muted
+                        align:
+                          type: string
+                          enum:
+                          - l
+                          - c
+                          - r
+                highlight:
+                  type: boolean
+      panels:
+        type: array
+        minItems: 2
+        maxItems: 3
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - title
+          - items
+          properties:
+            title:
+              type: string
+              pattern: \S
+            tone:
+              type: string
+              enum:
+              - default
+              - accent
+              - risk
+              - muted
+            items:
+              type: array
+              minItems: 1
+              maxItems: 8
+              items:
+                type: string
+                pattern: \S
+      callout:
+        type: object
+        additionalProperties: false
+        required:
+        - title
+        - items
+        properties:
+          title:
+            type: string
+            pattern: \S
+          tone:
+            type: string
+            enum:
+            - default
+            - accent
+            - risk
+            - muted
+          items:
+            type: array
+            minItems: 1
+            maxItems: 5
+            items:
+              type: string
+              pattern: \S
     dependentRequired:
       excerpt:
       - source_id
       source_id:
       - excerpt
+      short_labels:
+      - series
+      bar_tones:
+      - series
+      reference_line:
+      - series
     allOf:
     - if:
         properties:
