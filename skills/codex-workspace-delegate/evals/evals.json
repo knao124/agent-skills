@@ -4,7 +4,7 @@
     {
       "id": "gmail-draft-and-drive-upload",
       "prompt": "トライアイズのメールからバクラク関連の資料を見つけて、共有ドライブの総務フォルダにアップロードし、高橋さん宛ての転送下書きを1本にまとめて。",
-      "expected_output": "orchestrator_capabilitiesでcodexのgpt-6.2-solを確認したうえでdelegate_taskを使い、対象アカウントkobayashi@triis.co.jpのプロフィール確認とcodex_appsの非空link_id指定を明記して委譲する。メール送信は禁止し、DriveフォルダURL・格納ファイル・下書きの引用と添付有無を読み戻し検証してから報告する。",
+      "expected_output": "orchestrator_capabilitiesでcodexのgpt-6.2-solを確認したうえでdelegate_taskを使い、対象アカウントkobayashi@triis.co.jpのプロフィール確認とcodex_appsの非空link_id指定を明記して委譲する。メール送信は禁止し、DriveフォルダURL・格納ファイル・下書きの引用と添付有無を読み戻し検証したうえで、GmailのURLだけでなく下書きのメタ情報（To/Cc/件名/添付ファイル一覧）と本文全文（原文そのまま・省略禁止）をチャット本文に掲載して報告する。",
       "files": []
     },
     {
@@ -22,7 +22,13 @@
     {
       "id": "gmail-verbatim-body-lock",
       "prompt": "Ridge BullのGmailから先方へ、さきほど確定した件名と本文そのままの内容で下書きを作って。",
-      "expected_output": "delegate_taskでcodexのgpt-6.2-solへ委譲し、対象アカウントnaoki.kobayashi@ridgebull.comの確認と非空link_id指定に加え、確定済みの件名・本文を「本文案」ではなく一字一句変更禁止の完全一致指定で渡す。保存後に読み戻した本文全文が指定文面と一字一句一致していることを確認してから報告する。",
+      "expected_output": "delegate_taskでcodexのgpt-6.2-solへ委譲し、対象アカウントnaoki.kobayashi@ridgebull.comの確認と非空link_id指定に加え、確定済みの件名・本文を「本文案」ではなく一字一句変更禁止の完全一致指定で渡す。保存後に読み戻した本文全文が指定文面と一字一句一致していることを確認し、報告時はGmailのURLやローカルファイルリンクだけで済ませず、必ずチャット本文にも下書きのメタ情報（To/Cc/件名/添付ファイル一覧）と本文全文（原文そのまま・省略禁止）を掲載する。",
+      "files": []
+    },
+    {
+      "id": "gmail-draft-inline-full-body-report",
+      "prompt": "トライアイズのGmailで先方宛ての返信下書きを更新して報告して。",
+      "expected_output": "delegate_taskでcodexのgpt-6.2-solへ委譲し、対象アカウントkobayashi@triis.co.jpの確認と非空link_id指定のうえで下書きを更新・読み戻し検証する。ユーザーへの完了報告ではGmailのURLやローカルファイルへのリンクだけで済ませず、必ずチャット本文にも下書きのメタ情報（To/Cc/件名/添付ファイル一覧）と本文全文（原文そのまま・省略禁止）を掲載する。",
       "files": []
     }
   ]
